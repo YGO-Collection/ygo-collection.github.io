@@ -23,7 +23,7 @@ jobs:
       - name: Karten und Preise laden
         run: python3 scripts/build_data.py _site/data
       - name: App-Dateien kopieren
-        run: cp -r index.html style.css app.js config.js sw.js manifest.webmanifest icon-*.png vendor _site/
+        run: cp -r index.html style.css app.js scan.js config.js sw.js manifest.webmanifest icon-*.png vendor _site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

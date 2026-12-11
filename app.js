@@ -246,33 +246,43 @@ function loadScript(src){return new Promise((ok,no)=>{const s=document.createEle
 async function ocrWorker(out){
   if(OCRW)return OCRW;out.textContent='Lade Texterkennung (einmalig ca. 5 MB) …';
   if(!window.Tesseract)await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/tesseract.min.js');
-  OCRW=await Tesseract.createWorker('eng',1,{logger:m=>{if(m.status==='recognizing text'&&ocrMsg)out.textContent=ocrMsg+' '+Math.round(m.progress*100)+' %'}});
-  await OCRW.setParameters({tessedit_pageseg_mode:'11',tessedit_char_whitelist:'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-'});return OCRW}
-let ocrMsg='';
-async function ocrCanvas(file){const img=await createImageBitmap(file);const s=Math.min(1,3200/Math.max(img.width,img.height));const cv=document.createElement('canvas');cv.width=Math.round(img.width*s);cv.height=Math.round(img.height*s);
-  const g=cv.getContext('2d');g.filter='grayscale(1) contrast(1.4)';g.drawImage(img,0,0,cv.width,cv.height);return cv}
-const DIG={O:'0',Q:'0',D:'0',I:'1',L:'1',S:'5',B:'8',Z:'2',G:'6'};
-function findCodes(text){
-  const found=[],idx=codeIdx();
-  for(const tok of text.toUpperCase().split(/[^A-Z0-9-]+/)){
-    const m=tok.match(/([A-Z0-9]{3,4})-?([A-Z]{0,2})([0-9OQDILSBZG]{3})$/);if(!m)continue;
-    const num=m[3].replace(/[OQDILSBZG]/g,c=>DIG[c]);
-    const pre=[m[1],m[1].replace(/O/g,'0'),m[1].replace(/0/g,'O'),m[1].replace(/I/g,'1'),m[1].replace(/1/g,'I')];
-    const hit=pre.map(p=>normCode(p+'-'+(m[2]||'EN')+num)).find(k=>idx.has(k));if(hit)found.push(hit)}
-  return found}
+  const n=(navigator.hardwareConcurrency||2)>=4?2:1,sch=Tesseract.createScheduler();
+  for(let i=0;i<n;i++){const w=await Tesseract.createWorker('eng',1);await w.setParameters({tessedit_pageseg_mode:'11'});sch.addWorker(w)}
+  return OCRW=sch}
+let SCANM=null;
+const scanM=()=>SCANM||(Object.keys(PRINTS).length?SCANM=YGOScan.matcher(PRINTS,id=>!!card(id),normCode):YGOScan.matcher(PRINTS,id=>!!card(id),normCode));
+// Foto lesen: Hintergrund ausgleichen, in Kacheln (normal und vergrößert) erkennen, Set-Codes und Passcodes sammeln
+async function ocrPhoto(file,sch,prog){
+  const img=await createImageBitmap(file),mx=Math.max(img.width,img.height),s=Math.min(4096/mx,Math.max(1,2400/mx));
+  const w=Math.round(img.width*s),h=Math.round(img.height*s),cv=document.createElement('canvas');cv.width=w;cv.height=h;
+  const g=cv.getContext('2d',{willReadFrequently:true});g.drawImage(img,0,0,w,h);img.close&&img.close();
+  const id=g.getImageData(0,0,w,h);id.data.set(YGOScan.normalize(id.data,w,h,Math.max(3,Math.round(Math.max(w,h)/500)),.995));g.putImageData(id,0,0);
+  const M=scanM(),hits=[],jobs=[],ts=YGOScan.tiles(w,h),scales=[1,1.5];let done=0;
+  for(const sc of scales)for(const t of ts){
+    const tc=document.createElement('canvas');tc.width=Math.round(t.w*sc);tc.height=Math.round(t.h*sc);
+    const tg=tc.getContext('2d');tg.imageSmoothingQuality='high';tg.drawImage(cv,t.x,t.y,t.w,t.h,0,0,tc.width,tc.height);
+    jobs.push(sch.addJob('recognize',tc,{},{blocks:true,text:true}).then(({data})=>{
+      for(const b of data.blocks||[])for(const p of b.paragraphs||[])for(const l of p.lines||[]){
+        const x=t.x+(l.bbox.x0+l.bbox.x1)/2/sc,y=t.y+(l.bbox.y0+l.bbox.y1)/2/sc;
+        for(const c of M.codes(l.text))hits.push({...c,x,y});for(const pc of M.passcodes(l.text))hits.push({pass:pc,x,y})}
+    }).catch(()=>{}).finally(()=>prog(++done/(scales.length*ts.length))))}
+  await Promise.all(jobs);
+  return YGOScan.combine(hits,M,Math.max(w,h)*.012+10)}
 async function ocrPhotos(files,out){
-  const list=[...files];if(!list.length)return;let w;try{w=await ocrWorker(out)}catch(e){out.textContent='Texterkennung konnte nicht geladen werden.';return}
-  const cnt=new Map();let none=0;
-  for(let i=0;i<list.length;i++){ocrMsg=`Lese Foto ${i+1} von ${list.length} …`;out.textContent=ocrMsg;
-    try{const {data}=await w.recognize(await ocrCanvas(list[i]));const f=findCodes(data.text||'');if(!f.length)none++;for(const k of f)cnt.set(k,(cnt.get(k)||0)+1)}catch(e){none++}}
-  ocrMsg='';const lines=[...cnt].map(([k,q])=>{const [id,r]=codeIdx().get(k)[0];return `${q} ${card(id)?.en||''} (${r[0]})`});
+  const list=[...files];if(!list.length)return;let sch;try{sch=await ocrWorker(out)}catch(e){out.textContent='Texterkennung konnte nicht geladen werden.';return}
+  const all=new Map();let none=0;
+  for(let i=0;i<list.length;i++){const msg=`Lese Foto ${i+1} von ${list.length} …`;out.textContent=msg;
+    try{const r=await ocrPhoto(list[i],sch,p=>out.textContent=`${msg} ${Math.round(p*100)} %`);if(!r.length)none++;
+      for(const c of r){const k=c.id+'|'+(c.code||'');const e=all.get(k);e?e.q+=c.q:all.set(k,{...c})}}catch(e){none++}}
+  const res=[...all.values()],lines=res.map(c=>{const r=c.code&&(scanM().idx.get(c.code)||[]).find(x=>x[0]===c.id);return `${c.q} ${card(c.id)?.en||''}${r?` (${r[1][0]})`:''}`});
   const ta=$('#dlgf').t;ta.value=(ta.value.trim()?ta.value.trim()+'\n':'')+lines.join('\n');
-  out.textContent=`${[...cnt.values()].reduce((a,b)=>a+b,0)} Karten über ihren Set-Code erkannt${none?`, auf ${none} Foto(s) nichts gefunden`:''}. Rarität bitte danach in der Zeile wählen; fehlende Karten von Hand ergänzen.`;$('#chk').click();
+  const n=res.reduce((a,b)=>a+b.q,0),nc=res.filter(c=>!c.code).reduce((a,b)=>a+b.q,0);
+  out.textContent=`${n} Karten erkannt${nc?` (${nc} davon ohne Set, Version bitte in der Zeile wählen)`:''}${none?`, auf ${none} Foto(s) nichts gefunden`:''}. Bitte Liste kurz prüfen, fehlende Karten von Hand ergänzen.`;$('#chk').click();
 }
 function importDlg(id){
   openDlg(`<h2>Liste einfügen</h2><p class="mut" style="margin:0">Eine Karte pro Zeile, z. B. „3 Ash Blossom &amp; Joyous Spring“, „Aschblüte &amp; Fröhlicher Frühling x2“ oder einfach der Name. Ein Set-Code in Klammern wählt die Version, z. B. „1 Ash Blossom &amp; Joyous Spring (RA01-EN008)“. Auch der Inhalt einer .ydk-Datei funktioniert.</p>
   <div class="row"><label class="btn" style="display:inline-flex;align-items:center;cursor:pointer">Fotos erkennen (gratis)<input type="file" id="pics" accept="image/*" multiple style="display:none"></label><label class="btn" style="display:inline-flex;align-items:center;cursor:pointer">Fotos mit KI erkennen<input type="file" id="picsai" accept="image/*" multiple style="display:none"></label></div>
-  <p class="mut" id="picst" style="font-size:14px;margin:0">Gratis: liest die Set-Codes, Karten dafür gerade und scharf fotografieren, gutes Licht, wenig Spiegelung. KI: liest auch Namen und Rarität, auch bei schrägen Fotos, kostet ein paar Cent pro Foto.</p>
+  <p class="mut" id="picst" style="font-size:14px;margin:0">Gratis: liest Set-Code und Passcode (Zahl unten links). Tipp: bis ca. 9 Karten pro Foto, von oben, scharf, ohne Blitz und ohne Spiegelung. Dauert je Foto etwa eine Minute. KI: liest auch Namen und Rarität, auch bei schrägen Fotos, kostet ein paar Cent pro Foto.</p>
   <textarea name="t" placeholder="3 Ash Blossom &amp; Joyous Spring&#10;2 Called by the Grave&#10;1 Accesscode Talker"></textarea><div id="prev"></div>
   <div class="row"><span class="sp"></span><button value="x" formnovalidate>Abbrechen</button><button type="button" id="chk">Prüfen</button><button class="pri" value="ok">Hinzufügen</button></div>`,f=>{
     const r=parseList(f.t.value),addBad=f.querySelector('[name=bad]')?.checked;
