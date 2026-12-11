@@ -48,7 +48,7 @@ setmap = {}
 for sname, names in ys.items():
     cnt = collections.Counter(e for n in names for e in inv.get(n, ()))
     if not cnt: continue
-    e, ov = max(cnt.items(), key=lambda x: x[1] / (len(names) + len(cm[x[0]]) - x[1]))
+    e, ov = max(cnt.items(), key=lambda x: (x[1] / (len(names) + len(cm[x[0]]) - x[1]), -x[0]))  # deterministisch bei Gleichstand
     if ov / len(names) >= .8: setmap[sname] = e
 RANK = ['Common','Short Print','Super Short Print','Normal Parallel Rare','Rare','Super Parallel Rare','Super Rare','Ultra Parallel Rare','Ultra Rare','Gold Rare','Premium Gold Rare',"Ultra Rare (Pharaoh's Rare)",'Secret Rare','Prismatic Secret Rare','Ultimate Rare','Ghost Rare','Gold Secret Rare','Platinum Rare','Platinum Secret Rare',"Collector's Rare",'Starlight Rare','Quarter Century Secret Rare']
 rk = lambda r: RANK.index(r) if r in RANK else (0 if r.isdigit() else 9)
@@ -69,7 +69,12 @@ for c in en:
         if len(prods) == 1: assign = [(prods[0], 1 if len(lst) == 1 else 0)] * len(lst)
         elif prods:
             pp = sorted(prods, key=lambda p: price(p) or 0)
-            assign = [(pp[min(len(pp)-1, round(i*(len(pp)-1)/max(1, len(lst)-1)))] if len(lst) > 1 else pp[0], 0) for i in range(len(lst))]
+            if len(lst) >= len(pp) or len(lst) > 1:
+                assign = [(pp[min(len(pp)-1, round(i*(len(pp)-1)/max(1, len(lst)-1)))] if len(lst) > 1 else pp[0], 0) for i in range(len(lst))]
+            else:
+                # Cardmarket fuehrt mehr Raritaeten als YGOPRODeck: nach Rang der Raritaet in der Preisreihe einordnen
+                top = len(RANK) - 1
+                assign = [(pp[min(len(pp)-1, round(min(1, rk(x['set_rarity']) / top) * (len(pp)-1)))], 0) for x in lst]
         else: assign = [(0, 0)] * len(lst)
         seen = set()
         for s, (pid, ex) in zip(lst, assign):
