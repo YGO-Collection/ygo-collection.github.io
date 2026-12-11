@@ -39,10 +39,13 @@ const prow=e=>e.s?prints(e.id).find(r=>r[0]===e.s&&r[1]===e.ra):null;
 const plabel=e=>e.s?e.s+' · '+(e.ra||''):'';
 const card=id=>CARDS.get(+id)||CARDS.get(+ALT[id]);
 const mkt=id=>{const v=PRICES[id];return v!=null?v:(card(id)?.p||0)};
-const CONDS=[['NM','Near Mint'],['EX','Excellent'],['GD','Good'],['LP','Light Played'],['PL','Played'],['PO','Poor']];
-const LANGS=[['EN','Englisch'],['DE','Deutsch'],['FR','Französisch'],['IT','Italienisch'],['ES','Spanisch'],['PT','Portugiesisch'],['JP','Japanisch'],['KR','Koreanisch']];
-const ADJ0={c:{NM:0,EX:-10,GD:-25,LP:-40,PL:-55,PO:-75},l:{EN:0,DE:0,FR:0,IT:0,ES:0,PT:0,JP:0,KR:0}};
-let ADJ=JSON.parse(localStorage.getItem('ygo-adj')||'null')||ADJ0;
+const CONDS=[['MT','Mint','#17a2b8'],['NM','Near Mint','#5cb85c'],['EX','Excellent','#a3c43c'],['GD','Good','#e8c330'],['LP','Light Played','#f0a03c'],['PL','Played','#e8692f'],['PO','Poor','#d9363e']];
+const LANGS=[['EN','Englisch','gb'],['US','Amerikanisches Englisch','us'],['DE','Deutsch','de'],['FR','Französisch','fr'],['IT','Italienisch','it'],['ES','Spanisch','es'],['PT','Portugiesisch','pt'],['JP','Japanisch','jp'],['KR','Koreanisch','kr']];
+const ADJ0={c:{MT:0,NM:0,EX:-10,GD:-25,LP:-40,PL:-55,PO:-75},l:{EN:0,US:0,DE:0,FR:0,IT:0,ES:0,PT:0,JP:0,KR:0}};
+const mergeAdj=a=>({c:{...ADJ0.c,...(a?.c||{})},l:{...ADJ0.l,...(a?.l||{})}});
+let ADJ=mergeAdj(JSON.parse(localStorage.getItem('ygo-adj')||'null'));
+const flag=k=>{const l=LANGS.find(x=>x[0]===k);return l?`<img class="flag" src="vendor/flags/${l[2]}.svg" alt="${k}" title="${esc(l[1])}">`:''};
+const condB=k=>{const c=CONDS.find(x=>x[0]===(k||'NM'))||CONDS[1];return `<span class="cbd" style="--cc:${c[2]}" title="${esc(c[1])}">${c[0]}</span>`};
 const adjF=e=>(1+((e.c&&ADJ.c?.[e.c])||0)/100)*(1+((e.lg&&ADJ.l?.[e.lg])||0)/100);
 const baseUnit=e=>{if(!e.id)return 0;if(e.pid&&PRICES['p'+e.pid]!=null)return PRICES['p'+e.pid];const r=prow(e);if(r&&r[4]!=null)return r[4];return mkt(e.id)};
 const unit=e=>{if(e.p!=null&&e.p!=='')return +e.p;return Math.max(0,baseUnit(e)*adjF(e))};
@@ -157,8 +160,7 @@ function vUebersicht(v){
   <h2 style="margin-top:28px">Wertvollste Decks &amp; Orte</h2><table><tbody>${tl.map(([id,val])=>`<tr class="click" data-go="ort-${esc(id)}"><td><span class="cn"><i class="fr" style="background:${esc(locCol(id))}"></i>${esc(LOCS.get(id).name)}</span></td><td class="num eur">${esc(eur(val))}</td></tr>`).join('')||'<tr><td class="mut">Noch leer</td></tr>'}</tbody></table></section>
   <section><h2>Wertvollste Karten</h2><table class="stack"><thead><tr><th>Karte</th><th class="num">Anz.</th><th class="num">Stück</th><th class="num">Summe</th></tr></thead><tbody>${top.map(h=>`<tr class="click" data-find="${esc(cname(h.e))}"><td>${cellName(h.e)}</td><td class="num">${h.q}</td><td class="num">${esc(eur(unit(h.e)))}</td><td class="num eur">${esc(eur(h.v))}</td></tr>`).join('')||'<tr><td class="mut">Noch leer</td></tr>'}</tbody></table></section></div>`;
 }
-function lcSel(e){const o=(L,v,ph)=>`<option value="">${ph}</option>`+L.map(([k,n])=>`<option value="${k}"${k===v?' selected':''} title="${esc(n)}">${k}</option>`).join('');
-  return `<div class="lc"><select data-f="lg" aria-label="Sprache" title="Sprache">${o(LANGS,e.lg,'Sprache')}</select><select data-f="c" aria-label="Zustand" title="Zustand">${o(CONDS,e.c,'Zustand')}</select></div>`}
+function lcSel(e){return `<div class="lc"><button type="button" class="lcb" data-pk="lg" aria-label="Sprache wählen" title="Sprache">${e.lg?flag(e.lg):'<span class="mut">Sprache</span>'}</button><button type="button" class="lcb" data-pk="c" aria-label="Zustand wählen" title="Zustand">${condB(e.c)}</button></div>`}
 const rarAb=r=>String(r||'').split(/[\s-]+/).filter(Boolean).map(w=>w[0]).join('');
 function verOpts(id){const rs=prints(id);return [{i:'',t:`Günstigste Version · ${eur(mkt(id))}`,k:'gunstigste billigste'},...rs.map((r,i)=>{const pr=r[3]&&PRICES['p'+r[3]]!=null?PRICES['p'+r[3]]:r[4];const t=`${r[0]} · ${r[1]} · ${SETS[r[2]]||''} · ${pr!=null?(r[5]?'':'≈ ')+eur(pr):'kein Preis'}`;return {i:String(i),t,k:norm(t+' '+rarAb(r[1])+' '+r[0].split('-')[0])}})]}
 function verSel(e){const rs=prints(e.id);if(!rs.length)return '<span class="mut">Keine Set-Daten</span>';const o=verOpts(e.id);
@@ -321,6 +323,20 @@ function drawLoc(force){
   if(!canWrite)for(const i of t.querySelectorAll('input,select'))i.disabled=true;
   delete t.dataset.dirty;
 }
+/* language / condition picker */
+let PK=null;
+function pkClose(){$('#lcpop')?.remove();PK=null}
+document.addEventListener('click',e=>{
+  const li=e.target.closest('#lcpop li');if(li&&PK){const {i,f}=PK,v=li.dataset.v;pkClose();
+    editCards(curLoc,cs=>{const c=cs[i];if(!c)return;if(v&&!(f==='c'&&v==='NM'))c[f]=v;else delete c[f]});drawLoc(true);return}
+  const b=e.target.closest('#ltab [data-pk]');if(!b){if(!e.target.closest('#lcpop'))pkClose();return}
+  if(!canWrite)return;const tr=b.closest('tr[data-i]'),i=+tr.dataset.i,f=b.dataset.pk,cur=locCards(curLoc)[i]?.[f]||(f==='c'?'NM':'');
+  if(PK&&PK.b===b){pkClose();return}pkClose();
+  const L=f==='lg'?LANGS:CONDS,ul=document.createElement('ul');ul.id='lcpop';ul.className='lcpop';
+  ul.innerHTML=(f==='lg'?`<li data-v="" class="${cur?'':'on'}"><span class="mut">Keine Angabe</span></li>`:'')+L.map(x=>`<li data-v="${x[0]}" class="${x[0]===cur?'on':''}">${f==='lg'?flag(x[0]):condB(x[0])}<span>${esc(x[1])}</span></li>`).join('');
+  document.body.append(ul);const r=b.getBoundingClientRect();ul.style.left=Math.min(r.left,innerWidth-ul.offsetWidth-8)+'px';
+  ul.style.top=(r.bottom+ul.offsetHeight+8>innerHeight?Math.max(8,r.top-ul.offsetHeight-4):r.bottom+4)+'px';PK={i,f,b,y:scrollY}});
+addEventListener('scroll',()=>{if(PK&&Math.abs(scrollY-PK.y)>40)pkClose()},{passive:true});addEventListener('hashchange',pkClose);
 function applyVer(c,v){const r=prints(c.id)[+v];if(v===''||!r){delete c.s;delete c.ra;delete c.pid}else{c.s=r[0];c.ra=r[1];if(r[3])c.pid=r[3];else delete c.pid}}
 /* searchable version field */
 const VS={inp:null,res:[],sel:0};
@@ -482,10 +498,10 @@ function accDlg(first){openDlg(`<h2>${first?'Wie möchtest du heißen?':'Konto'}
   async f=>{const {data,error}=await sb.auth.updateUser({data:{username:f.un.value.trim()}});if(error){toast('Fehler: '+error.message);return}if(data?.user)SESSION={...SESSION,user:data.user};setRole(ROLE);lastPres='';trackPres();toast('Benutzername gespeichert')});
   if(first)$('#dlgf').querySelector('button[value=x]').addEventListener('click',()=>localStorage.setItem('ygo-unskip','1'));
   if(!first){$('#pwc').onclick=()=>{$('#dlg').close();pwDlg()};$('#out').onclick=async()=>{await sb.auth.signOut();location.reload()}}}
-async function loadSettings(){const {data,error}=await sb.from('settings').select('*');SETTINGS_OK=!error;if(error)return;const k=(data||[]).find(x=>x.key==='kinds');setKinds(k?.value);ART=(data||[]).find(x=>x.key==='art')?.value||{};ALIAS=(data||[]).find(x=>x.key==='alias')?.value||{};FZ=null;const aj=(data||[]).find(x=>x.key==='adj')?.value;if(aj){ADJ={c:{...ADJ0.c,...aj.c},l:{...ADJ0.l,...aj.l}};localStorage.setItem('ygo-adj',JSON.stringify(ADJ))}const h=route();setArt(h.startsWith('ort-')?h.slice(4):null)}
+async function loadSettings(){const {data,error}=await sb.from('settings').select('*');SETTINGS_OK=!error;if(error)return;const k=(data||[]).find(x=>x.key==='kinds');setKinds(k?.value);ART=(data||[]).find(x=>x.key==='art')?.value||{};ALIAS=(data||[]).find(x=>x.key==='alias')?.value||{};FZ=null;const aj=(data||[]).find(x=>x.key==='adj')?.value;if(aj){ADJ=mergeAdj(aj);localStorage.setItem('ygo-adj',JSON.stringify(ADJ))}const h=route();setArt(h.startsWith('ort-')?h.slice(4):null)}
 async function saveKinds(list){const {error}=await sb.from('settings').upsert({key:'kinds',value:list,upd:Date.now()});if(error){toast('Speichern fehlgeschlagen: '+error.message);return false}setKinds(list);rerender();return true}
 function adjDlg(){
-  const row=(g,[k,n])=>`<tr><td><b>${k}</b> <span class="mut">${esc(n)}</span></td><td class="num"><input class="pr" type="number" step="1" min="-100" max="100" data-g="${g}" data-k="${k}" value="${ADJ[g]?.[k]??0}"${canWrite?'':' disabled'}> %</td></tr>`;
+  const row=(g,[k,n])=>`<tr><td><span class="cn">${g==='l'?flag(k):condB(k)}&nbsp; <span class="mut">${esc(n)}</span></span></td><td class="num"><input class="pr" type="number" step="1" min="-100" max="100" data-g="${g}" data-k="${k}" value="${ADJ[g]?.[k]??0}"${canWrite?'':' disabled'}> %</td></tr>`;
   openDlg(`<h2>Zustand &amp; Sprache</h2>
   <p class="mut" style="margin-top:0;font-size:14px">Cardmarket liefert kostenlos nur einen Preis pro Druck. Hier legst du fest, wie viel eine Karte je nach Zustand und Sprache vom Cardmarket-Preis abweicht (z. B. −40 für Light Played). Beides wird multipliziert. Eigene Preise bleiben unverändert. Gilt für alle Mitglieder.</p>
   ${SETTINGS_OK===false?'<div class="note">Zum Speichern für alle muss einmal die Datei <b>supabase/erweiterung.sql</b> ausgeführt werden. Bis dahin gilt die Einstellung nur auf diesem Gerät.</div>':''}
