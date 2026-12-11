@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YGO Sammlung</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#241a30">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="YGO Sammlung">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
+<body>
+<header class="band"><div class="wrap">
+  <div class="who" id="who"></div>
+  <div class="top">
+    <div>
+      <h1>Yu-Gi-Oh Sammlung</h1>
+      <div class="big" id="tot">… €</div>
+      <div class="sub" id="totsub">Kartendaten werden geladen</div>
+      <div class="prog" id="prog"><i></i></div>
+    </div>
+    <div class="fig" id="fig"><svg id="chart" aria-label="Wertverlauf der Sammlung"></svg><div class="empty-fig hide" id="figempty">Der Wertverlauf erscheint hier, sobald an mehreren Tagen Werte gespeichert wurden.</div></div>
+  </div>
+  <nav id="nav"><a href="#uebersicht">Übersicht</a><a href="#orte">Decks &amp; Orte</a><a href="#suche">Kartensuche</a><a href="#hilfe">Hilfe</a><a href="#mitglieder" id="navm" class="hide">Mitglieder</a></nav>
+</div></header>
+<main><div class="band"><div class="wrap" id="view"><p class="mut">Lädt …</p></div></div></main>
+
+<dialog id="dlg"><form method="dialog" id="dlgf"></form></dialog>
+<div class="toast hide" id="toast"></div>
+
+<script src="config.js"></script>
+<script src="vendor/supabase.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

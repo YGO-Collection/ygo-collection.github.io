@@ -1,0 +1,37 @@
+# YGO Sammlung
+
+Web-App zum Verwalten einer Yu-Gi-Oh-Sammlung: Decks, Binder und Kisten anlegen, Kartenlisten pflegen,
+sehen wo welche Karte liegt, und den Wert der Sammlung mit Cardmarket-Preisen pro Druck (Set + Rarität) verfolgen.
+Läuft im Browser auf PC und Handy und lässt sich als App installieren (PWA).
+
+- **Hosting:** GitHub Pages (kostenlos)
+- **Daten und Login:** Supabase (kostenloser Plan), Anmeldung per E-Mail-Link oder Code
+- **Preise:** Eine GitHub Action baut jeden Morgen `data/cards.json` (YGOPRODeck) und `data/prints.json`
+  (Cardmarket-Preisliste pro Druck) neu und veröffentlicht die App.
+
+## Einrichtung (einmalig)
+
+1. **Supabase-Projekt anlegen:** auf https://supabase.com mit GitHub anmelden, „New project“, Region Frankfurt (eu-central-1).
+2. **Datenbank einrichten:** im Projekt „SQL Editor“ öffnen, den Inhalt von `supabase/schema.sql` einfügen,
+   in der letzten Zeile deine E-Mail-Adresse eintragen, „Run“ klicken.
+3. **Zugangsdaten eintragen:** unter „Project Settings → API“ die *Project URL* und den *anon public* Schlüssel
+   in `config.js` eintragen. Der anon-Schlüssel ist öffentlich gedacht; geschützt werden die Daten durch die Regeln im Schema.
+   Den *service_role*-Schlüssel niemals hier eintragen.
+4. **Anmelde-Adresse erlauben:** unter „Authentication → URL Configuration“ als *Site URL* die Adresse der App
+   eintragen (z. B. `https://wladi92-ctrl.github.io/ygo-sammlung/`) und dieselbe Adresse unter *Redirect URLs*.
+5. **GitHub Pages einschalten:** Repo auf öffentlich stellen (Settings → General → Danger Zone → Change visibility),
+   dann Settings → Pages → Source: „GitHub Actions“. Danach unter Actions den Workflow „Daten bauen und veröffentlichen“ starten.
+
+## Mitglieder
+
+Der Besitzer schaltet andere in der App unter „Mitglieder“ frei (Bearbeiter oder Leser).
+Wer nicht freigeschaltet ist, kann sich zwar anmelden, sieht aber keine Daten.
+
+## Hinweise zu Preisen
+
+- Preis eines Drucks = Cardmarket-Preistrend aus der täglichen Cardmarket-Preisliste.
+- Cardmarket unterscheidet im Preis nicht zwischen 1. Auflage und Unlimitiert.
+- Führt Cardmarket eine Karte im selben Set in mehreren Raritäten, ist die Zuordnung geschätzt und in der App mit „≈“ markiert.
+- Ohne gewählten Druck gilt die günstigste Version (YGOPRODeck). Ein eigener Preis in der Zeile hat immer Vorrang.
+
+Kartendaten: [YGOPRODeck API](https://ygoprodeck.com/api-guide/). Preise: Cardmarket.

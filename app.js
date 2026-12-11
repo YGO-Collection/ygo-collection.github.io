@@ -1,0 +1,321 @@
+
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const eurF=new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR'});
+const eur=v=>eurF.format(v||0);
+const KINDS={deck:'Deck',binder:'Binder',box:'Kiste',other:'Sonstiges'};
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const rid=()=>Array.from(crypto.getRandomValues(new Uint8Array(8)),b=>'abcdefghijkmnpqrstuvwxyz23456789'[b%32]).join('');
+const norm=s=>String(s).toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g,'').replace(/ß/g,'ss').replace(/[^a-z0-9]+/g,' ').trim();
+
+let CARDS=new Map(),ALT={},IDX=[],NAMEMAP=new Map(),cardsV='';
+let PRICES={},pricesUpd='',PRINTS={},SETS=[],printsV='';
+let LOCS=new Map(),HIST=[],locsReady=false,canWrite=false,SESSION=null,ROLE=null,MEMBERS=[];
+const CFG=window.YGO_CONFIG||{};
+const sb=CFG.supabaseUrl&&!CFG.supabaseUrl.includes('DEIN')?supabase.createClient(CFG.supabaseUrl,CFG.supabaseAnonKey):null;
+const db=sb;
+const pend=new Map(),timers=new Map();
+
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.remove('hide');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.add('hide'),2600)}
+
+/* ---------- card data ---------- */
+async function loadCards(){
+  const bar=$('#prog i');
+  try{
+    const r=await fetch('data/cards.json',{cache:'no-cache'});const rd=r.body.getReader();const chunks=[];let got=0;
+    for(;;){const {done,value}=await rd.read();if(done)break;chunks.push(value);got+=value.length;bar.style.width=Math.min(98,got/9e5*100)+'%'}
+    const j=JSON.parse(new TextDecoder().decode(await new Blob(chunks).arrayBuffer()));
+    cardsV=j.v;ALT=j.alt||{};
+    for(const [id,en,de,p,f] of j.cards){const c={id,en,de,p,f};CARDS.set(id,c);IDX.push([norm(en),norm(de),c]);NAMEMAP.set(norm(en),c);if(de)NAMEMAP.set(norm(de),c)}
+  }catch(e){toast('Kartendaten konnten nicht geladen werden')}
+  $('#prog').classList.add('hide');render();
+  try{const j=await (await fetch('data/prints.json',{cache:'no-cache'})).json();PRINTS=j.p;SETS=j.sets;printsV=j.v;updHeader();rerender()}catch(e){toast('Set-Daten konnten nicht geladen werden')}
+}
+function rerender(){const h=route();if(h.startsWith('ort-'))drawLoc(false);else if(!document.querySelector('#view input:focus'))render()}
+const prints=id=>PRINTS[id]||PRINTS[ALT[id]]||[];
+const prow=e=>e.s?prints(e.id).find(r=>r[0]===e.s&&r[1]===e.ra):null;
+const plabel=e=>e.s?e.s+' · '+(e.ra||''):'';
+const card=id=>CARDS.get(+id)||CARDS.get(+ALT[id]);
+const mkt=id=>{const v=PRICES[id];return v!=null?v:(card(id)?.p||0)};
+const unit=e=>{if(e.p!=null&&e.p!=='')return +e.p;if(!e.id)return 0;
+  if(e.pid&&PRICES['p'+e.pid]!=null)return PRICES['p'+e.pid];const r=prow(e);if(r&&r[4]!=null)return r[4];return mkt(e.id)};
+const sameV=(a,b)=>a.id===b.id&&(a.n||'')===(b.n||'')&&(a.s||'')===(b.s||'')&&(a.ra||'')===(b.ra||'')&&(a.r||'')===(b.r||'')&&a.p==b.p;
+const cname=e=>e.id?(card(e.id)?.en||('#'+e.id)):(e.n||'?');
+function search(q,n=12){
+  q=norm(q);if(q.length<2)return[];const out=[];
+  for(const [a,b,c] of IDX){const s=a.startsWith(q)||b.startsWith(q)?0:(a.includes(q)||b.includes(q))?1:-1;if(s>=0)out.push([s,a.length,c]);}
+  return out.sort((x,y)=>x[0]-y[0]||x[1]-y[1]).slice(0,n).map(x=>x[2]);
+}
+function matchName(raw){
+  const n=norm(raw);if(!n)return null;if(NAMEMAP.has(n))return NAMEMAP.get(n);
+  const r=search(raw,2);return r.length===1||(r[0]&&norm(r[0].en)===n)?r[0]:null;
+}
+
+/* ---------- collection helpers ---------- */
+const locCards=id=>pend.get(id)||LOCS.get(id)?.cards||[];
+const locVal=id=>locCards(id).reduce((s,e)=>s+unit(e)*(+e.q||0),0);
+const locCount=id=>locCards(id).reduce((s,e)=>s+(+e.q||0),0);
+function totals(){
+  let v=0,n=0;const kinds={deck:0,binder:0,box:0,other:0};
+  for(const [id,l] of LOCS){const lv=locVal(id);v+=lv;n+=locCount(id);kinds[l.kind in kinds?l.kind:'other']+=lv}
+  return {v:Math.round(v*100)/100,n,kinds};
+}
+function allHoldings(){
+  const m=new Map();
+  for(const [lid,l] of LOCS)for(const e of locCards(lid)){const k=e.id?'i'+e.id+'|'+(e.s||'')+'|'+(e.ra||''):'n'+norm(e.n);
+    if(!m.has(k))m.set(k,{e,q:0,v:0,locs:[]});const h=m.get(k);h.q+=+e.q||0;h.v+=unit(e)*(+e.q||0);h.locs.push([lid,+e.q||0])}
+  return [...m.values()];
+}
+function queueSave(id){
+  clearTimeout(timers.get(id));
+  timers.set(id,setTimeout(async()=>{timers.delete(id);const cards=pend.get(id);if(!cards)return;
+    const {error}=await sb.from('locs').update({cards,upd:Date.now(),updated_by:SESSION?.user?.email||null}).eq('id',id);if(error)toast('Speichern fehlgeschlagen: '+error.message);else if(LOCS.has(id))LOCS.set(id,{...LOCS.get(id),cards});
+    if(!timers.has(id))pend.delete(id);snapHist();updHeader();},600));
+}
+function editCards(id,fn){const c=structuredClone(locCards(id));fn(c);pend.set(id,c);queueSave(id);updHeader();}
+
+/* ---------- header + chart ---------- */
+function updHeader(){
+  if(!CARDS.size||!locsReady)return;
+  const t=totals();$('#tot').textContent=eur(t.v);
+  const prev=HIST.filter(h=>h.d<today()).slice(-1)[0];
+  let s=`<b>${t.n.toLocaleString('de-DE')}</b> Karten in <b>${LOCS.size}</b> Orten`;
+  if(prev){const d=t.v-prev.total;s+=` · <span class="${d>=0?'up':'dn'}">${d>=0?'+':''}${esc(eur(d))}</span> seit ${esc(fmtD(prev.d))}`}
+  s+=`<br>Preise: Cardmarket, Stand ${esc(fmtD(pricesUpd||printsV||cardsV))}`;
+  $('#totsub').innerHTML=s;drawChart();
+}
+const fmtD=d=>{const [y,m,dd]=String(d).slice(0,10).split('-');return dd?`${dd}.${m}.${y}`:d};
+const svg=$('#chart');
+function drawChart(){
+  const W=svg.clientWidth,H=svg.clientHeight;const pts=HIST.slice(-120);
+  $('#figempty').classList.toggle('hide',pts.length>1);if(pts.length<2||!W){svg.innerHTML='';return}
+  const vs=pts.map(p=>p.total),lo=Math.min(...vs)*.97,hi=Math.max(...vs)*1.02||1,pad=8,L=W<520?8:60;
+  const x=i=>L+(W-L-pad)*i/(pts.length-1),y=v=>pad+(H-28-pad)*(1-(v-lo)/(hi-lo||1));
+  const d=pts.map((p,i)=>(i?'L':'M')+x(i).toFixed(1)+' '+y(p.total).toFixed(1)).join('');
+  let g='';if(W>=520)for(const v of [lo,(lo+hi)/2,hi])g+=`<text x="${L-8}" y="${y(v)+4}" text-anchor="end" fill="#a796c2" font-size="12">${esc(Math.round(v).toLocaleString('de-DE'))} €</text><line x1="${L}" x2="${W-pad}" y1="${y(v)}" y2="${y(v)}" stroke="#ffffff14"/>`;
+  svg.innerHTML=`<defs><linearGradient id="gf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e2ad2a" stop-opacity=".35"/><stop offset="1" stop-color="#e2ad2a" stop-opacity="0"/></linearGradient></defs>${g}
+  <path d="${d}L${x(pts.length-1)} ${H-28}L${L} ${H-28}Z" fill="url(#gf)"/><path d="${d}" fill="none" stroke="#e2ad2a" stroke-width="2.5" stroke-linejoin="round"/>
+  <circle cx="${x(pts.length-1)}" cy="${y(vs.at(-1))}" r="4.5" fill="#e2ad2a"/>
+  <text x="${L}" y="${H-8}" fill="#a796c2" font-size="12">${esc(fmtD(pts[0].d))}</text><text x="${W-pad}" y="${H-8}" text-anchor="end" fill="#a796c2" font-size="12">${esc(fmtD(pts.at(-1).d))}</text>`;
+}
+const chartRO=new ResizeObserver(drawChart);chartRO.observe(svg);
+
+/* daily value snapshot, written only when the value changed */
+let histT;
+function snapHist(){
+  clearTimeout(histT);histT=setTimeout(async()=>{
+    if(!sb||!canWrite||!locsReady||!histReady||!CARDS.size)return;const t=totals(),d=today();
+    const cur=HIST.find(h=>h.d===d);if(cur&&Math.abs(cur.total-t.v)<0.01&&cur.n===t.n)return;
+    await sb.from('hist').upsert({d,total:t.v,n:t.n,kinds:t.kinds,locs:LOCS.size});loadHist();
+  },4000);
+}
+let histReady=false;
+
+/* ---------- views ---------- */
+function route(){const h=location.hash.slice(1)||'uebersicht';
+  for(const a of document.querySelectorAll('#nav a'))a.classList.toggle('on',a.getAttribute('href')==='#'+(h.startsWith('ort-')?'orte':h));
+  return h}
+function render(){
+  const h=route(),v=$('#view');
+  if(!sb)return vSetup(v);if(!SESSION)return vLogin(v);if(ROLE===null)return vNoAccess(v);
+  if(!CARDS.size||!locsReady){v.innerHTML='<p class="mut">Lädt …</p>';return}
+  if(h==='mitglieder')return vMembers(v);
+  if(h==='orte')return vOrte(v);
+  if(h.startsWith('ort-'))return vOrt(v,h.slice(4));
+  if(h==='suche')return vSuche(v);
+  if(h==='hilfe')return vHilfe(v);
+  vUebersicht(v);
+}
+function vUebersicht(v){
+  const t=totals(),H=allHoldings();
+  const top=H.slice().sort((a,b)=>b.v-a.v).slice(0,10);
+  const tl=[...LOCS.keys()].map(id=>[id,locVal(id)]).sort((a,b)=>b[1]-a[1]).slice(0,8);
+  const mx=Math.max(...Object.values(t.kinds),1);
+  v.innerHTML=`  ${LOCS.size?'':`<div class="note">Noch keine Decks angelegt. Starte unter <a href="#orte">Decks &amp; Orte</a> mit deinem ersten Deck, deinem Staple Binder oder der Kiste und füge Karten einzeln oder als Liste ein.</div>`}
+  <div class="kpis"><div class="kpi"><span>Gesamtwert</span><b class="eur">${esc(eur(t.v))}</b></div><div class="kpi"><span>Karten</span><b>${t.n.toLocaleString('de-DE')}</b></div><div class="kpi"><span>Verschiedene Karten</span><b>${H.length.toLocaleString('de-DE')}</b></div><div class="kpi"><span>Decks / Orte</span><b>${LOCS.size}</b></div></div>
+  <div class="grid2"><section><h2>Wert nach Ort-Typ</h2>${Object.entries(KINDS).map(([k,n])=>`<div class="bar"><span>${n}</span><i style="width:${Math.max(.5,t.kinds[k]/mx*100).toFixed(1)}%;background:var(--k-${k})"></i><span class="num eur">${esc(eur(t.kinds[k]))}</span></div>`).join('')}
+  <h2 style="margin-top:28px">Wertvollste Decks &amp; Orte</h2><table><tbody>${tl.map(([id,val])=>`<tr class="click" data-go="ort-${esc(id)}"><td><span class="cn"><i class="fr k-${esc(LOCS.get(id).kind)}"></i>${esc(LOCS.get(id).name)}</span></td><td class="num eur">${esc(eur(val))}</td></tr>`).join('')||'<tr><td class="mut">Noch leer</td></tr>'}</tbody></table></section>
+  <section><h2>Wertvollste Karten</h2><table class="stack"><thead><tr><th>Karte</th><th class="num">Anz.</th><th class="num">Stück</th><th class="num">Summe</th></tr></thead><tbody>${top.map(h=>`<tr class="click" data-find="${esc(cname(h.e))}"><td>${cellName(h.e)}</td><td class="num">${h.q}</td><td class="num">${esc(eur(unit(h.e)))}</td><td class="num eur">${esc(eur(h.v))}</td></tr>`).join('')||'<tr><td class="mut">Noch leer</td></tr>'}</tbody></table></section></div>`;
+}
+function verSel(e){const rs=prints(e.id);if(!rs.length)return '<span class="mut">Keine Set-Daten</span>';
+  return `<select class="ver" data-f="v" aria-label="Version"><option value="">Günstigste Version · ${esc(eur(mkt(e.id)))}</option>${rs.map((r,i)=>{const pr=r[3]&&PRICES['p'+r[3]]!=null?PRICES['p'+r[3]]:r[4];return `<option value="${i}"${r[0]===e.s&&r[1]===e.ra?' selected':''}>${esc(r[0])} · ${esc(r[1])} · ${esc(SETS[r[2]]||'')} · ${pr!=null?(r[5]?'':'≈ ')+esc(eur(pr)):'kein Preis'}</option>`}).join('')}</select>`}
+function cellName(e){const c=e.id&&card(e.id);return `<span class="cn"><i class="fr fr-${esc(c?.f||'c')}"></i><span>${esc(cname(e))}${c?.de?`<small>${esc(c.de)}</small>`:''}${e.s?`<small>${esc(plabel(e))}</small>`:''}${e.r?`<small>${esc(e.r)}</small>`:''}${!e.id?'<small>Eigener Eintrag, Preis manuell</small>':''}</span></span>`}
+
+let oF={q:'',k:'',s:'name'};
+function vOrte(v){
+  v.innerHTML=`<div class="row" style="margin-bottom:16px"><h2 style="margin:0">Decks &amp; Orte</h2><span class="sp"></span><button class="pri rw" id="newloc">Neu anlegen</button></div>
+  <div class="row" style="margin-bottom:16px"><input id="oq" placeholder="Suchen…" style="flex:2 1 200px" value="${esc(oF.q)}"><select id="ok" style="flex:1 1 140px"><option value="">Alle Typen</option>${Object.entries(KINDS).map(([k,n])=>`<option value="${k}"${oF.k===k?' selected':''}>${n}</option>`).join('')}</select><select id="os" style="flex:1 1 140px"><option value="name">Name A–Z</option><option value="val"${oF.s==='val'?' selected':''}>Wert absteigend</option><option value="upd"${oF.s==='upd'?' selected':''}>Zuletzt geändert</option></select></div><div class="locs" id="locs"></div>`;
+  const draw=()=>{let L=[...LOCS.entries()].filter(([id,l])=>(!oF.k||l.kind===oF.k)&&(!oF.q||norm(l.name+' '+(l.note||'')).includes(norm(oF.q))));
+    L.sort(oF.s==='val'?(a,b)=>locVal(b[0])-locVal(a[0]):oF.s==='upd'?(a,b)=>(b[1].upd||0)-(a[1].upd||0):(a,b)=>a[1].name.localeCompare(b[1].name,'de'));
+    $('#locs').innerHTML=L.map(([id,l])=>`<a class="loc" href="#ort-${esc(id)}" style="--k:var(--k-${esc(l.kind)})"><h3>${esc(l.name)}</h3><div class="row"><span class="tag">${esc(KINDS[l.kind]||'Sonstiges')}</span><span class="mut">${locCount(id)} Karten</span><span class="sp"></span><b class="eur">${esc(eur(locVal(id)))}</b></div>${l.note?`<div class="mut" style="margin-top:6px">${esc(l.note)}</div>`:''}</a>`).join('')||'<p class="mut">Keine Treffer.</p>'};
+  draw();
+  $('#oq').oninput=e=>{oF.q=e.target.value;draw()};$('#ok').onchange=e=>{oF.k=e.target.value;draw()};$('#os').onchange=e=>{oF.s=e.target.value;draw()};
+  $('#newloc').onclick=()=>locDialog();
+}
+function locDialog(id){
+  const l=id?LOCS.get(id):{name:'',kind:'deck',note:''};
+  openDlg(`<h2>${id?'Bearbeiten':'Neu anlegen'}</h2><label>Name<input name="name" required value="${esc(l.name)}" placeholder="z. B. Snake-Eye Fire King"></label>
+  <label>Typ<select name="kind">${Object.entries(KINDS).map(([k,n])=>`<option value="${k}"${l.kind===k?' selected':''}>${n}</option>`).join('')}</select></label>
+  <label>Notiz<input name="note" value="${esc(l.note||'')}" placeholder="z. B. Deckbox rot, Regal 2"></label>
+  <div class="row">${id?'<button type="button" class="ghost" id="del" style="color:var(--bad)">Löschen</button>':''}<span class="sp"></span><button value="x" formnovalidate>Abbrechen</button><button class="pri" value="ok">Speichern</button></div>`,
+  async f=>{const d={name:f.name.value.trim(),kind:f.kind.value,note:f.note.value.trim(),upd:Date.now()};if(!d.name)return;
+    d.updated_by=SESSION?.user?.email||null;let r;if(id){r=await sb.from('locs').update(d).eq('id',id);if(!r.error){LOCS.set(id,{...LOCS.get(id),...d});render();updHeader()}}else{const nid=rid();r=await sb.from('locs').insert({id:nid,...d,cards:[]});if(!r.error){LOCS.set(nid,{...d,cards:[]});location.hash='ort-'+nid}}if(r.error)toast('Speichern fehlgeschlagen: '+r.error.message)});
+  if(id)$('#del').onclick=async()=>{if($('#del').dataset.sure){$('#dlg').close();const {error}=await sb.from('locs').delete().eq('id',id);if(error)toast('Löschen fehlgeschlagen');else{LOCS.delete(id);location.hash='orte'}}else{$('#del').dataset.sure=1;$('#del').textContent='Wirklich löschen?'}};
+}
+let curLoc=null;
+function vOrt(v,id){
+  const l=LOCS.get(id);if(!l){v.innerHTML='<p>Diesen Ort gibt es nicht (mehr). <a href="#orte">Zurück</a></p>';return}
+  curLoc=id;
+  v.innerHTML=`<p><a href="#orte">← Alle Decks &amp; Orte</a></p>
+  <div class="row" style="margin-bottom:6px"><i class="fr k-${esc(l.kind)}" style="height:34px"></i><h2 style="margin:0">${esc(l.name)}</h2><span class="tag">${esc(KINDS[l.kind]||'')}</span><span class="sp"></span><button class="ghost rw" id="edl">Bearbeiten</button></div>
+  ${l.note?`<p class="mut" style="margin:0 0 6px">${esc(l.note)}</p>`:''}
+  <p style="margin:0 0 18px"><span id="lsum"></span></p>
+  <div class="row rw" style="margin-bottom:14px"><div class="ac" style="flex:1 1 280px"><input id="add" placeholder="Karte hinzufügen (deutscher oder englischer Name)…" autocomplete="off"><ul id="acl" class="hide"></ul></div><button id="imp">Liste einfügen</button><button id="exp">Liste kopieren</button></div>
+  <div id="ltab"></div>`;
+  $('#edl').onclick=()=>locDialog(id);$('#imp').onclick=()=>importDlg(id);$('#exp').onclick=()=>exportLoc(id);
+  autocomplete($('#add'),$('#acl'),c=>{editCards(id,cs=>{const e=cs.find(x=>sameV(x,{id:c.id}));if(e)e.q=(+e.q||0)+1;else cs.push({id:c.id,q:1})});drawLoc(true)});
+  drawLoc(true);
+}
+function drawLoc(force){
+  const id=curLoc,t=$('#ltab');if(!t)return;
+  if(!force&&t.contains(document.activeElement)){t.dataset.dirty=1;return}
+  const cs=locCards(id);
+  $('#lsum').innerHTML=`<b>${locCount(id)}</b> Karten · Wert <b class="eur">${esc(eur(locVal(id)))}</b>`;
+  const order=cs.map((e,i)=>[e,i]).sort((a,b)=>unit(b[0])*b[0].q-unit(a[0])*a[0].q);
+  t.innerHTML=cs.length?`<table class="lt"><thead><tr><th>Anz.</th><th>Karte</th><th>Version (Set · Rarität)</th><th class="num">Preis/Stk</th><th class="num">Summe</th><th></th></tr></thead><tbody>${order.map(([e,i])=>`<tr data-i="${i}">
+  <td><input class="q" type="number" min="0" inputmode="numeric" value="${esc(e.q)}" data-f="q" aria-label="Anzahl"></td><td>${cellName(e)}</td>
+  <td>${e.id?verSel(e):''}</td>
+  <td class="num"><input class="pr" inputmode="decimal" value="${e.p!=null?esc(String(e.p).replace('.',',')):''}" placeholder="${esc(unit({...e,p:null}).toFixed(2).replace('.',','))}" data-f="p" aria-label="Eigener Preis"></td>
+  <td class="num eur">${esc(eur(unit(e)*e.q))}</td><td class="num"><button type="button" class="sm ghost rw" data-a="mv" aria-label="Verschieben">Verschieben</button><button type="button" class="sm ghost rw" data-a="rm" aria-label="Entfernen">✕</button></td></tr>`).join('')}</tbody></table>
+  <p class="mut" style="font-size:14px">Wähle pro Zeile die Version (Set-Code und Rarität), dann gilt der Cardmarket-Preistrend genau dieses Drucks. Ohne Auswahl zählt die günstigste Version. „≈“ heißt: Cardmarket führt mehrere Raritäten im selben Set, die Zuordnung ist geschätzt. Ein eigener Preis im Preisfeld hat immer Vorrang.</p>`:'<p class="mut">Noch keine Karten. Füge oben einzelne Karten hinzu oder füge eine ganze Liste ein.</p>';
+  if(!canWrite)for(const i of t.querySelectorAll('input,select'))i.disabled=true;
+  delete t.dataset.dirty;
+}
+document.addEventListener('change',e=>{const el=e.target,tr=el.closest('#ltab tr[data-i]');if(!tr||!el.dataset.f)return;const i=+tr.dataset.i,f=el.dataset.f;
+  editCards(curLoc,cs=>{const c=cs[i];if(!c)return;if(f==='q'){c.q=Math.max(0,parseInt(el.value)||0)}else if(f==='v'){const r=prints(c.id)[+el.value];if(el.value===''||!r){delete c.s;delete c.ra;delete c.pid}else{c.s=r[0];c.ra=r[1];if(r[3])c.pid=r[3];else delete c.pid}}else{const v=parseFloat(el.value.replace(',','.'));if(isNaN(v))delete c.p;else c.p=v}});
+  drawLoc(f==='v');
+});
+document.addEventListener('focusout',()=>setTimeout(()=>{const t=$('#ltab');if(t?.dataset.dirty&&!t.contains(document.activeElement))drawLoc(true)},0));
+document.addEventListener('click',e=>{
+  const go=e.target.closest('[data-go]');if(go){location.hash=go.dataset.go;return}
+  const fd=e.target.closest('[data-find]');if(fd){sQ=fd.dataset.find;location.hash='suche';return}
+  const b=e.target.closest('#ltab button[data-a]');if(!b)return;const i=+b.closest('tr').dataset.i;
+  if(b.dataset.a==='rm')editCards(curLoc,cs=>cs.splice(i,1)),drawLoc(true);else moveDlg(curLoc,i);
+});
+function moveDlg(from,i){
+  const e=locCards(from)[i];if(!e)return;const others=[...LOCS.entries()].filter(([id])=>id!==from).sort((a,b)=>a[1].name.localeCompare(b[1].name,'de'));
+  if(!others.length){toast('Lege zuerst einen zweiten Ort an');return}
+  openDlg(`<h2>${esc(cname(e))} verschieben</h2><label>Anzahl<input name="q" type="number" min="1" max="${esc(e.q)}" value="${esc(e.q)}"></label>
+  <label>Nach<select name="to">${others.map(([id,l])=>`<option value="${esc(id)}">${esc(l.name)} (${esc(KINDS[l.kind]||'')})</option>`).join('')}</select></label>
+  <div class="row"><span class="sp"></span><button value="x" formnovalidate>Abbrechen</button><button class="pri" value="ok">Verschieben</button></div>`,f=>{
+    const q=Math.min(+e.q,Math.max(1,parseInt(f.q.value)||1)),to=f.to.value;
+    editCards(to,cs=>{const t=cs.find(x=>sameV(x,e));if(t)t.q=(+t.q||0)+q;else{const n={...e,q};cs.push(n)}});
+    editCards(from,cs=>{const c=cs[i];if(!c)return;c.q-=q;if(c.q<=0)cs.splice(i,1)});drawLoc(true);toast(q+'× verschoben nach '+LOCS.get(to).name);
+  });
+}
+function parseList(txt){
+  const lines=txt.split(/\r?\n/),ok=[],bad=[];let ydk=false;
+  for(let raw of lines){let s=raw.trim();if(!s||/^(#|!|\/\/)/.test(s)){if(/^#(main|extra|created)|^!side/i.test(s))ydk=true;continue}
+    if(/^(main|extra|side|monster|spell|trap|zauber|falle|monster)[^a-z]*(deck)?[^a-z]*\d*:?$/i.test(s))continue;
+    if(/^\d{5,9}$/.test(s)){const c=card(s);if(c){const x=ok.find(o=>o.c===c);x?x.q++:ok.push({c,q:1})}else bad.push({n:s,q:1});continue}
+    let q=1,m;if(m=s.match(/^(\d+)\s*[x×]?\s+(.+)$/i)){q=+m[1];s=m[2]}else if(m=s.match(/^(.+?)\s+[x×]?\s*(\d+)$/i)){q=+m[2];s=m[1]}
+    let code='';const pm=s.match(/\s*\(([^)]*)\)\s*$/);if(pm){s=s.slice(0,pm.index).trim();const cm=pm[1].match(/[A-Z0-9]{2,5}-[A-Z]{0,2}\d{2,3}/i);if(cm)code=cm[0].toUpperCase()}
+    const c=matchName(s);
+    if(c){const r=code&&prints(c.id).find(r=>r[0].toUpperCase()===code);const x=ok.find(o=>o.c===c&&o.r===r);x?x.q+=q:ok.push({c,q,r})}else bad.push({n:s,q});
+  }
+  return {ok,bad,ydk};
+}
+function importDlg(id){
+  openDlg(`<h2>Liste einfügen</h2><p class="mut" style="margin:0">Eine Karte pro Zeile, z. B. „3 Ash Blossom &amp; Joyous Spring“, „Aschblüte &amp; Fröhlicher Frühling x2“ oder einfach der Name. Ein Set-Code in Klammern wählt die Version, z. B. „1 Ash Blossom &amp; Joyous Spring (RA01-EN008)“. Auch der Inhalt einer .ydk-Datei funktioniert.</p>
+  <textarea name="t" placeholder="3 Ash Blossom &amp; Joyous Spring&#10;2 Called by the Grave&#10;1 Accesscode Talker"></textarea><div id="prev"></div>
+  <div class="row"><span class="sp"></span><button value="x" formnovalidate>Abbrechen</button><button type="button" id="chk">Prüfen</button><button class="pri" value="ok">Hinzufügen</button></div>`,f=>{
+    const r=parseList(f.t.value),addBad=f.querySelector('[name=bad]')?.checked;
+    editCards(id,cs=>{for(const {c,q,r:pr} of r.ok){const n={id:c.id};if(pr){n.s=pr[0];n.ra=pr[1];if(pr[3])n.pid=pr[3]}const e=cs.find(x=>sameV(x,n));e?e.q+=q:cs.push({...n,q})}
+      if(addBad)for(const b of r.bad)cs.push({id:0,n:b.n,q:b.q})});drawLoc(true);toast(r.ok.reduce((s,o)=>s+o.q,0)+' Karten hinzugefügt');
+  });
+  $('#chk').onclick=()=>{const r=parseList($('#dlgf').t.value);
+    $('#prev').innerHTML=`<p><b>${r.ok.reduce((s,o)=>s+o.q,0)}</b> Karten erkannt (${r.ok.length} verschiedene), Wert ${esc(eur(r.ok.reduce((s,o)=>s+o.q*mkt(o.c.id),0)))}.</p>${r.bad.length?`<p style="color:var(--bad)">Nicht erkannt: ${r.bad.map(b=>esc(b.q+'× '+b.n)).join(', ')}</p><label class="row"><input type="checkbox" name="bad" style="width:auto;min-height:auto"> Trotzdem als eigene Einträge übernehmen</label>`:''}`};
+}
+function exportLoc(id){const l=LOCS.get(id);const txt=l.name+'\n'+locCards(id).map(e=>`${e.q} ${cname(e)}${e.s?' ('+e.s+' '+(e.ra||'')+')':''}`).join('\n');
+  navigator.clipboard.writeText(txt).then(()=>toast('Liste kopiert'),()=>openDlg(`<h2>Liste</h2><textarea readonly>${esc(txt)}</textarea><div class="row"><span class="sp"></span><button value="x">Schließen</button></div>`))}
+function autocomplete(inp,ul,pick){
+  let res=[],sel=0;const show=()=>{ul.classList.toggle('hide',!res.length);ul.innerHTML=res.map((c,i)=>`<li data-i="${i}" class="${i===sel?'on':''}"><i class="fr fr-${esc(c.f)}"></i><span>${esc(c.en)}${c.de?`<small class="mut" style="display:block;font-size:13px">${esc(c.de)}</small>`:''}</span><span class="num eur">${esc(eur(mkt(c.id)))}</span></li>`).join('')};
+  inp.oninput=()=>{res=search(inp.value);sel=0;show()};
+  inp.onkeydown=e=>{if(e.key==='ArrowDown'){sel=Math.min(sel+1,res.length-1);show();e.preventDefault()}else if(e.key==='ArrowUp'){sel=Math.max(sel-1,0);show();e.preventDefault()}else if(e.key==='Enter'&&res[sel]){e.preventDefault();pick(res[sel]);inp.value='';res=[];show()}else if(e.key==='Escape'){res=[];show()}};
+  ul.onmousedown=e=>{const li=e.target.closest('li');if(li){e.preventDefault();pick(res[+li.dataset.i]);inp.value='';res=[];show();inp.focus()}};
+  inp.onblur=()=>setTimeout(()=>{res=[];show()},150);
+}
+let sQ='';
+function vSuche(v){
+  v.innerHTML=`<h2>Wo liegt welche Karte?</h2><input id="sq" placeholder="Kartenname eingeben (deutsch oder englisch)…" value="${esc(sQ)}" autocomplete="off"><div id="sres" style="margin-top:16px"></div>`;
+  const draw=()=>{const q=norm(sQ);if(q.length<2){$('#sres').innerHTML='<p class="mut">Mindestens zwei Buchstaben eingeben.</p>';return}
+    const H=allHoldings().filter(h=>{const c=h.e.id&&card(h.e.id);return norm(cname(h.e)).includes(q)||(c?.de&&norm(c.de).includes(q))}).sort((a,b)=>b.q-a.q).slice(0,60);
+    const not=search(sQ,8).filter(c=>!H.some(h=>h.e.id===c.id));
+    $('#sres').innerHTML=(H.length?`<table class="stack"><thead><tr><th>Karte</th><th class="num">Gesamt</th><th>Liegt in</th><th class="num">Wert</th></tr></thead><tbody>${H.map(h=>`<tr><td>${cellName(h.e)}</td><td class="num">${h.q}</td><td>${h.locs.map(([lid,q])=>`<a href="#ort-${esc(lid)}">${esc(LOCS.get(lid)?.name)}</a> ×${q}`).join(', ')}</td><td class="num eur">${esc(eur(h.v))}</td></tr>`).join('')}</tbody></table>`:'<p class="mut">In der Sammlung nicht gefunden.</p>')+
+    (not.length?`<h3 style="margin:24px 0 8px">Nicht in der Sammlung</h3><table><tbody>${not.map(c=>`<tr><td>${cellName({id:c.id})}</td><td class="num eur">${esc(eur(mkt(c.id)))}</td></tr>`).join('')}</tbody></table>`:'')};
+  draw();$('#sq').oninput=e=>{sQ=e.target.value;draw()};$('#sq').focus();
+}
+function vHilfe(v){
+  v.innerHTML=`<h2>So funktioniert es</h2><div style="max-width:70ch">
+  <p><b>Orte</b> sind deine Decks, dein Staple Binder, die Kiste oder alles andere, wo Karten liegen. Jede Karte steht in genau einem Ort; mit „Verschieben“ wanderst du Karten z. B. vom Binder ins Deck.</p>
+  <p><b>Karten eintragen:</b> einzeln über die Suche (deutsche und englische Namen) oder per „Liste einfügen“ (eine Karte pro Zeile oder .ydk-Inhalt).</p>
+  <p><b>Versionen und Preise:</b> Pro Zeile wählst du Set-Code und Rarität. Der Preis ist dann der Cardmarket-Preistrend genau dieses Drucks (aus Cardmarkets täglicher Preisliste). Ohne Auswahl gilt die günstigste Version der Karte (über YGOPRODeck). Cardmarket unterscheidet nicht zwischen 1. Auflage und Unlimitiert, und wo ein Set eine Karte in mehreren Raritäten hat, ist die Zuordnung geschätzt (mit „≈“ markiert). Ein eigener Preis hat immer Vorrang. Der Wert wird automatisch aus Liste × Preis berechnet, ohne Inventur.</p>
+  <p><b>Wertverlauf:</b> Einmal pro Tag, an dem jemand die Seite öffnet, wird der Gesamtwert gespeichert und oben als Kurve gezeigt.</p>
+  <p><b>Mitglieder:</b> Wer die App nutzen soll, wird vom Besitzer unter „Mitglieder“ mit seiner E-Mail-Adresse freigeschaltet, als <i>Bearbeiter</i> oder <i>Leser</i>. Angemeldet wird per Link, der per E-Mail kommt.</p>
+  <p><b>Als App installieren:</b> Am Handy im Browser-Menü „Zum Startbildschirm hinzufügen“ wählen, am PC im Chrome/Edge-Adressfeld auf das Installieren-Symbol klicken.</p>
+  <p class="mut">Kartendaten: YGOPRODeck, Stand ${esc(fmtD(cardsV))}. Cardmarket-Preisliste: Stand ${esc(fmtD(printsV))}, wird jeden Morgen automatisch aktualisiert.</p></div>`;
+}
+function openDlg(html,onOk){const d=$('#dlg'),f=$('#dlgf');f.innerHTML=html;d.returnValue='';
+  f.onsubmit=e=>{const sv=e.submitter?.value;if(sv==='ok'){e.preventDefault();if(!f.reportValidity())return;d.close();onOk&&onOk(f)}};d.showModal();f.querySelector('input,textarea')?.focus()}
+
+/* ---------- boot ---------- */
+for(const k in KINDS)document.documentElement.style.setProperty('--k-'+k,{deck:'#d9773a',binder:'#1f9e8a',box:'#b5407e',other:'#8a8a8a'}[k]);
+addEventListener('hashchange',()=>{curLoc=null;render();scrollTo(0,0)});
+render();loadCards();
+function setRole(r){ROLE=r;canWrite=r==='owner'||r==='editor';document.body.classList.toggle('ro',!canWrite);
+  $('#navm').classList.toggle('hide',r!=='owner');$('#who').innerHTML=SESSION?`<span>${esc(SESSION.user.email)} · ${esc({owner:'Besitzer',editor:'Bearbeiter',viewer:'Leser'}[r]||'kein Zugriff')}</span><button id="out">Abmelden</button>`:'';
+  if(SESSION)$('#out').onclick=async()=>{await sb.auth.signOut();location.reload()}}
+async function loadHist(){const {data}=await sb.from('hist').select('*').order('d');if(data){HIST=data.map(x=>({...x,total:+x.total}));histReady=true;updHeader()}}
+async function loadMembers(){const {data}=await sb.from('members').select('*').order('email');MEMBERS=data||[]}
+async function start(){
+  const {data:m}=await sb.from('members').select('role').eq('email',SESSION.user.email.toLowerCase()).maybeSingle();
+  setRole(m?.role??null);if(!m){render();return}
+  const tm=setTimeout(()=>{if(!locsReady)toast('Die Sammlung ist gerade nicht erreichbar')},10000);
+  const {data,error}=await sb.from('locs').select('*');clearTimeout(tm);
+  if(error){toast('Datenbank-Fehler: '+error.message);return}
+  LOCS=new Map(data.map(x=>[x.id,x]));locsReady=true;render();updHeader();loadHist();snapHist();
+  sb.channel('live').on('postgres_changes',{event:'*',schema:'public',table:'locs'},p=>{
+    if(p.eventType==='DELETE')LOCS.delete(p.old.id);else{if(timers.has(p.new.id))return;LOCS.set(p.new.id,p.new)}
+    const h=route();if(h.startsWith('ort-')&&curLoc===h.slice(4))drawLoc(false);else rerender();updHeader();snapHist();
+  }).on('postgres_changes',{event:'*',schema:'public',table:'hist'},()=>loadHist()).subscribe();
+}
+function vSetup(v){v.innerHTML='<div class="note">Die App ist noch nicht mit einer Datenbank verbunden. Trage in <code>config.js</code> die Supabase-URL und den anon-Schlüssel ein (siehe README).</div>'}
+function vLogin(v){
+  v.innerHTML=`<form class="login" id="lf"><h2>Anmelden</h2><p class="mut" style="margin:0">Gib deine E-Mail-Adresse ein. Du bekommst einen Anmelde-Link und einen Code per E-Mail.</p>
+  <input type="email" id="lmail" required placeholder="name@beispiel.de" autocomplete="email"><button class="pri">Link senden</button>
+  <div id="lcode" class="hide" style="display:grid;gap:12px"><p style="margin:0">E-Mail ist unterwegs. Klicke auf den Link oder gib den Code aus der E-Mail hier ein:</p><input id="lotp" inputmode="numeric" autocomplete="one-time-code" placeholder="Code"><button type="button" id="lok">Mit Code anmelden</button></div></form>`;
+  $('#lf').onsubmit=async e=>{e.preventDefault();const email=$('#lmail').value.trim().toLowerCase();
+    const {error}=await sb.auth.signInWithOtp({email,options:{emailRedirectTo:location.origin+location.pathname}});
+    if(error){toast('Fehler: '+error.message);return}$('#lcode').classList.remove('hide');$('#lotp').focus()};
+  $('#lok').onclick=async()=>{const {error}=await sb.auth.verifyOtp({email:$('#lmail').value.trim().toLowerCase(),token:$('#lotp').value.trim(),type:'email'});if(error)toast('Code ungültig: '+error.message)};
+}
+function vNoAccess(v){v.innerHTML=`<div class="note">Du bist als <b>${esc(SESSION.user.email)}</b> angemeldet, aber noch nicht freigeschaltet. Bitte den Besitzer der Sammlung, dich unter „Mitglieder“ hinzuzufügen, und lade die Seite dann neu.</div>`}
+async function vMembers(v){
+  if(ROLE!=='owner'){v.innerHTML='<p class="mut">Nur der Besitzer verwaltet Mitglieder.</p>';return}
+  await loadMembers();
+  const RL={owner:'Besitzer',editor:'Bearbeiter',viewer:'Leser'};
+  v.innerHTML=`<h2>Mitglieder</h2><p class="mut">Freigeschaltete Personen melden sich mit genau dieser E-Mail-Adresse an. Bearbeiter dürfen Decks und Karten ändern, Leser nur ansehen.</p>
+  <form class="row" id="mf" style="margin:16px 0"><input type="email" id="mmail" required placeholder="E-Mail-Adresse" style="flex:2 1 220px"><select id="mrole" style="flex:1 1 140px"><option value="editor">Bearbeiter</option><option value="viewer">Leser</option></select><button class="pri">Hinzufügen</button></form>
+  <table class="stack"><thead><tr><th>E-Mail</th><th>Rolle</th><th></th></tr></thead><tbody>${MEMBERS.map(m=>`<tr data-m="${esc(m.email)}"><td>${esc(m.email)}</td><td>${m.role==='owner'?'Besitzer':`<select data-mr><option value="editor"${m.role==='editor'?' selected':''}>Bearbeiter</option><option value="viewer"${m.role==='viewer'?' selected':''}>Leser</option></select>`}</td><td class="num">${m.role==='owner'?'':'<button class="sm ghost" data-mx>Entfernen</button>'}</td></tr>`).join('')}</tbody></table>`;
+  $('#mf').onsubmit=async e=>{e.preventDefault();const {error}=await sb.from('members').upsert({email:$('#mmail').value.trim().toLowerCase(),role:$('#mrole').value});if(error)toast('Fehler: '+error.message);else{toast('Hinzugefügt');vMembers(v)}};
+  for(const s of v.querySelectorAll('[data-mr]'))s.onchange=async()=>{const {error}=await sb.from('members').update({role:s.value}).eq('email',s.closest('tr').dataset.m);toast(error?'Fehler: '+error.message:'Gespeichert')};
+  for(const b of v.querySelectorAll('[data-mx]'))b.onclick=async()=>{if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Wirklich?';return}const {error}=await sb.from('members').delete().eq('email',b.closest('tr').dataset.m);if(error)toast('Fehler: '+error.message);else vMembers(v)};
+}
+let started=false;
+if(sb){
+  sb.auth.onAuthStateChange((ev,s)=>{SESSION=s;if(s&&!started){started=true;start()}else if(!s){started=false;setRole(null);render()}});
+}
+render();
+if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+}
