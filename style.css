@@ -177,3 +177,4 @@ details summary{cursor:pointer;color:var(--mut);padding:6px 0}
 .rbd{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--hover);border:1px solid var(--line);font-size:13px;font-weight:600;white-space:nowrap}
 .rb{display:inline-block;min-width:26px;padding:2px 6px;margin-right:6px;border-radius:5px;background:var(--rb);color:var(--ri);font-weight:700;font-size:11px;letter-spacing:.03em;text-align:center;line-height:1.35;vertical-align:1px;box-shadow:0 0 0 1px #0000001f inset,0 1px 2px #0003;white-space:nowrap}
 .cn small.pl{display:flex;align-items:center;flex-wrap:wrap;margin-top:2px}.rrow{display:inline-flex;align-items:center;gap:2px}.vac li .rb{margin-right:8px}
+.kgh{display:flex;align-items:center;gap:10px;margin:22px 0 10px;font-size:20px}.kgh:first-child{margin-top:0}.kgh .mut{font-size:15px;font-weight:500}
