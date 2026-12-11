@@ -161,12 +161,38 @@ function vUebersicht(v){
   <section><h2>Wertvollste Karten</h2><table class="stack"><thead><tr><th>Karte</th><th class="num">Anz.</th><th class="num">Stück</th><th class="num">Summe</th></tr></thead><tbody>${top.map(h=>`<tr class="click" data-find="${esc(cname(h.e))}"><td>${cellName(h.e)}</td><td class="num">${h.q}</td><td class="num">${esc(eur(unit(h.e)))}</td><td class="num eur">${esc(eur(h.v))}</td></tr>`).join('')||'<tr><td class="mut">Noch leer</td></tr>'}</tbody></table></section></div>`;
 }
 function lcSel(e){return `<div class="lc"><button type="button" class="lcb" data-pk="lg" aria-label="Sprache wählen" title="Sprache">${e.lg?flag(e.lg):'<span class="mut">Sprache</span>'}</button><button type="button" class="lcb" data-pk="c" aria-label="Zustand wählen" title="Zustand">${condB(e.c)}</button></div>`}
+const RARS=[[/quarter century/,'QCSR','linear-gradient(135deg,#b8860b,#f7e7a6 45%,#aab4bd 70%,#eef2f5)','#2a2108'],
+[/prismatic/,'PScR','conic-gradient(from 200deg,#f87171,#fbbf24,#4ade80,#38bdf8,#a78bfa,#f472b6,#f87171)','#fff'],
+[/starlight/,'StR','linear-gradient(120deg,#fff 0%,#fde68a 20%,#a7f3d0 40%,#bfdbfe 60%,#f5d0fe 80%,#fff 100%)','#3b2f6b'],
+[/10000/,'10000','linear-gradient(120deg,#f87171,#fbbf24,#34d399,#60a5fa,#c084fc)','#fff'],
+[/platinum secret/,'PlScR','linear-gradient(135deg,#f8fafc,#94a3b8 50%,#e2e8f0)','#1e293b'],
+[/platinum/,'PlR','linear-gradient(135deg,#e2e8f0,#94a3b8)','#1e293b'],
+[/ghost\/gold/,'GGR','linear-gradient(135deg,#f8fafc,#e5c76b)','#3b2f0b'],
+[/ghost/,'GR','linear-gradient(135deg,#ffffff,#dbeafe)','#1e3a5f'],
+[/gold secret/,'GScR','linear-gradient(135deg,#7a5a00,#ffe27a 50%,#b8860b)','#241a00'],
+[/premium gold/,'PGR','linear-gradient(135deg,#8a6a10,#e9c45a)','#1d1503'],
+[/gold/,'GUR','linear-gradient(135deg,#a67c00,#f5d36a)','#1d1503'],
+[/extra secret/,'EScR','linear-gradient(135deg,#7c3aed,#ec4899,#f59e0b)','#fff'],
+[/ultra secret/,'UScR','linear-gradient(135deg,#ca8a04,#f9a8d4,#93c5fd)','#2a1a00'],
+[/secret/,'ScR','linear-gradient(135deg,#c7d2fe,#fbcfe8 50%,#a5f3fc)','#312e81'],
+[/ultimate/,'UtR','linear-gradient(135deg,#5c3a1a,#c08a4f 55%,#7a4e26)','#fff'],
+[/collector/,'CR','linear-gradient(135deg,#f0abfc,#93c5fd 55%,#86efac)','#2b1240'],
+[/pharaoh/,'PhR','linear-gradient(135deg,#7a5410,#e3b448)','#1d1206'],
+[/grand master/,'GMR','linear-gradient(135deg,#111827,#b45309)','#fde68a'],
+[/shatterfoil/,'SHR','linear-gradient(135deg,#818cf8,#c7d2fe)','#1e1b4b'],
+[/starfoil/,'SFR','linear-gradient(135deg,#38bdf8,#bae6fd)','#082f49'],
+[/mosaic/,'MSR','linear-gradient(135deg,#22c55e,#bbf7d0)','#052e16'],
+[/parallel/,'PR','linear-gradient(135deg,#a78bfa,#ddd6fe)','#2e1065'],
+[/super short/,'SSP','#52525b','#fff'],[/short print/,'SP','#71717a','#fff'],
+[/ultra/,'UR','#e0a800','#1d1503'],[/super/,'SR','#2563eb','#fff'],[/^rare/,'R','#9ca3af','#111827'],[/common/,'C','#4b5563','#fff']];
+const rarInfo=ra=>{const l=String(ra||'').toLowerCase();return RARS.find(x=>x[0].test(l))};
+const rarBadge=ra=>{if(!ra)return '';const x=rarInfo(ra);return `<span class="rb" style="--rb:${x?x[2]:'var(--hover)'};--ri:${x?x[3]:'var(--ink)'}" title="${esc(ra)}">${esc(x?x[1]:ra)}</span>`};
 const rarAb=r=>String(r||'').split(/[\s-]+/).filter(Boolean).map(w=>w[0]).join('');
-function verOpts(id){const rs=prints(id);return [{i:'',t:`Günstigste Version · ${eur(mkt(id))}`,k:'gunstigste billigste'},...rs.map((r,i)=>{const pr=r[3]&&PRICES['p'+r[3]]!=null?PRICES['p'+r[3]]:r[4];const t=`${r[0]} · ${r[1]} · ${SETS[r[2]]||''} · ${pr!=null?(r[5]?'':'≈ ')+eur(pr):'kein Preis'}`;return {i:String(i),t,k:norm(t+' '+rarAb(r[1])+' '+r[0].split('-')[0])}})]}
+function verOpts(id){const rs=prints(id);return [{i:'',t:`Günstigste Version · ${eur(mkt(id))}`,k:'gunstigste billigste'},...rs.map((r,i)=>{const pr=r[3]&&PRICES['p'+r[3]]!=null?PRICES['p'+r[3]]:r[4];const ra=r[1],t=`${r[0]} · ${r[1]} · ${SETS[r[2]]||''} · ${pr!=null?(r[5]?'':'≈ ')+eur(pr):'kein Preis'}`;return {i:String(i),t,ra,k:norm(t+' '+rarAb(r[1])+' '+r[0].split('-')[0])}})]}
 function verSel(e){const rs=prints(e.id);if(!rs.length)return '<span class="mut">Keine Set-Daten</span>';const o=verOpts(e.id);
   const cur=o.find(x=>x.i!==''&&rs[+x.i][0]===e.s&&rs[+x.i][1]===e.ra)||o[0];
   return `<div class="ac vac"><input class="ver" data-vs value="${esc(cur.t)}" title="${esc(cur.t)}" placeholder="Setname, Set-Kürzel oder Rarität…" autocomplete="off" aria-label="Version"><ul class="hide"></ul></div>`}
-function cellName(e){const c=e.id&&card(e.id);return `<span class="cn"><i class="fr fr-${esc(c?.f||'c')}"></i><span>${esc(cname(e))}${c?.de?`<small>${esc(c.de)}</small>`:''}${e.s?`<small>${esc(plabel(e))}</small>`:''}${e.r?`<small>${esc(e.r)}</small>`:''}${!e.id?'<small>Eigener Eintrag, Preis manuell</small>':''}</span></span>`}
+function cellName(e){const c=e.id&&card(e.id);return `<span class="cn"><i class="fr fr-${esc(c?.f||'c')}"></i><span>${esc(cname(e))}${c?.de?`<small>${esc(c.de)}</small>`:''}${e.s?`<small class="pl">${rarBadge(e.ra)}${esc(e.s)}${e.ra&&!rarInfo(e.ra)?' · '+esc(e.ra):''}</small>`:''}${e.r?`<small>${esc(e.r)}</small>`:''}${!e.id?'<small>Eigener Eintrag, Preis manuell</small>':''}</span></span>`}
 
 let oF={q:'',k:'',s:'name',f:'',c:false};
 function vOrte(v){
@@ -341,7 +367,7 @@ function applyVer(c,v){const r=prints(c.id)[+v];if(v===''||!r){delete c.s;delete
 /* searchable version field */
 const VS={inp:null,res:[],sel:0};
 function vsShow(){const inp=VS.inp;if(!inp)return;const ul=inp.nextElementSibling;ul.classList.toggle('hide',!VS.res.length);
-  ul.innerHTML=VS.res.map((o,j)=>`<li data-j="${j}" class="${j===VS.sel?'on':''}">${esc(o.t)}</li>`).join('');ul.querySelector('li.on')?.scrollIntoView({block:'nearest'})}
+  ul.innerHTML=VS.res.map((o,j)=>`<li data-j="${j}" class="${j===VS.sel?'on':''}">${o.ra?rarBadge(o.ra):''}${esc(o.t)}</li>`).join('');ul.querySelector('li.on')?.scrollIntoView({block:'nearest'})}
 function vsFilter(){const inp=VS.inp,tr=inp.closest('tr[data-i]'),e=locCards(curLoc)[+tr.dataset.i];if(!e)return;const all=verOpts(e.id);
   const q=inp.value===inp.dataset.o?'':norm(inp.value),tk=q.split(' ').filter(Boolean);VS.res=tk.length?all.filter(o=>{const w=o.k.split(' ');return tk.every(t=>w.some(x=>x.startsWith(t)))}):all;VS.sel=0;vsShow()}
 function vsPick(o){const inp=VS.inp,tr=inp.closest('tr[data-i]'),i=+tr.dataset.i;inp.dataset.o=o.t;inp.value=o.t;VS.res=[];vsShow();inp.blur();
@@ -446,7 +472,7 @@ function vSuche(v){
     const H=allHoldings().filter(h=>{if(tk.length){const c=h.e.id&&card(h.e.id),full=norm(cname(h.e)).includes(q)||(c?.de&&norm(c.de).includes(q));if(!full){const w=hay(h);if(!tk.every(t=>w.includes(t)))return false}}
       if(sR==='-'?!!h.e.ra:sR&&h.e.ra!==sR)return false;return !mn||h.v/h.q>=mn}).sort((a,b)=>(SS[sS]||SS.q)(a,b)||cname(a.e).localeCompare(cname(b.e),'de')||(a.e.ra||'~').localeCompare(b.e.ra||'~')).slice(0,300);
     const not=q.length<2?[]:search(sQ,8).filter(c=>!H.some(h=>h.e.id===c.id));
-    $('#sres').innerHTML=(H.length?`<table class="stack"><thead><tr><th>Karte</th><th>Rarität</th><th class="num">Gesamt</th><th>Liegt in</th><th class="num">Wert</th></tr></thead><tbody>${H.map(h=>`<tr><td><span class="cn">${h.e.id?`<img class="thumb" src="${thumbUrl(h.e.id)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">`:''}${cellName({...h.e,s:'',ra:''})}</span></td><td data-l="Rarität">${h.e.ra?`<span class="rbd">${esc(h.e.ra)}</span><small class="mut" style="display:block">${esc(h.e.s||'')}</small>`:'<span class="mut">offen</span>'}</td><td class="num" data-l="Gesamt">${h.q}</td><td data-l="Liegt in">${h.locs.map(([lid,q])=>`<a href="#ort-${esc(lid)}">${esc(LOCS.get(lid)?.name)}</a> ×${q}`).join(', ')}</td><td class="num eur">${esc(eur(h.v))}</td></tr>`).join('')}</tbody></table>`:'<p class="mut">In der Sammlung nicht gefunden.</p>')+
+    $('#sres').innerHTML=(H.length?`<table class="stack"><thead><tr><th>Karte</th><th>Rarität</th><th class="num">Gesamt</th><th>Liegt in</th><th class="num">Wert</th></tr></thead><tbody>${H.map(h=>`<tr><td><span class="cn">${h.e.id?`<img class="thumb" src="${thumbUrl(h.e.id)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">`:''}${cellName({...h.e,s:'',ra:''})}</span></td><td data-l="Rarität">${h.e.ra?`<span class="rrow">${rarBadge(h.e.ra)}<span>${esc(h.e.ra)}<small class="mut" style="display:block">${esc(h.e.s||'')}</small></span></span>`:'<span class="mut">offen</span>'}</td><td class="num" data-l="Gesamt">${h.q}</td><td data-l="Liegt in">${h.locs.map(([lid,q])=>`<a href="#ort-${esc(lid)}">${esc(LOCS.get(lid)?.name)}</a> ×${q}`).join(', ')}</td><td class="num eur">${esc(eur(h.v))}</td></tr>`).join('')}</tbody></table>`:'<p class="mut">In der Sammlung nicht gefunden.</p>')+
     (not.length?`<h3 style="margin:24px 0 8px">Nicht in der Sammlung</h3><table><tbody>${not.map(c=>`<tr><td><span class="cn"><img class="thumb" src="${thumbUrl(c.id)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">${cellName({id:c.id})}</span></td><td class="num eur">${esc(eur(mkt(c.id)))}</td></tr>`).join('')}</tbody></table>`:'')};
   draw();$('#sq').oninput=e=>{sQ=e.target.value;draw()};$('#ss').onchange=e=>{sS=e.target.value;draw()};$('#smin').oninput=e=>{sMin=e.target.value;draw()};$('#srar').onchange=e=>{sR=e.target.value;draw()};$('#sq').focus();
 }
@@ -455,6 +481,7 @@ function vHilfe(v){
   <p><b>Orte</b> sind deine Decks, dein Staple Binder, die Kiste oder alles andere, wo Karten liegen. Jede Karte steht in genau einem Ort; mit „Verschieben“ wanderst du Karten z. B. vom Binder ins Deck.</p>
   <p><b>Karten eintragen:</b> einzeln über die Suche (deutsche und englische Namen) oder per „Liste einfügen“ (eine Karte pro Zeile oder .ydk-Inhalt).</p>
   <p><b>Versionen und Preise:</b> Pro Zeile wählst du Set-Code und Rarität. Der Preis ist dann der Cardmarket-Preistrend genau dieses Drucks (aus Cardmarkets täglicher Preisliste). Ohne Auswahl gilt die günstigste Version der Karte (über YGOPRODeck). Cardmarket unterscheidet nicht zwischen 1. Auflage und Unlimitiert, und wo ein Set eine Karte in mehreren Raritäten hat, ist die Zuordnung geschätzt (mit „≈“ markiert). Ein eigener Preis hat immer Vorrang. Der Wert wird automatisch aus Liste × Preis berechnet, ohne Inventur.</p>
+  <p><b>Raritäten:</b> ${['Common','Rare','Super Rare','Ultra Rare','Secret Rare','Ultimate Rare','Ghost Rare','Gold Rare','Platinum Secret Rare','Prismatic Secret Rare','Quarter Century Secret Rare','Starlight Rare',"Collector's Rare",'Starfoil Rare','Shatterfoil Rare','Mosaic Rare','Short Print'].map(x=>`<span style="white-space:nowrap;margin-right:10px">${rarBadge(x)}${x}</span>`).join(' ')}</p>
   <p><b>Zustand &amp; Sprache:</b> In der Deckliste kannst du pro Zeile Sprache und Zustand wählen. Unter „Decks &amp; Orte → Zustand &amp; Sprache“ legst du fest, wie viel Prozent das vom Cardmarket-Preis abweicht. Cardmarket liefert kostenlos keine Preise pro Sprache/Zustand, deshalb ist das eine Schätzung.</p>
   <p><b>Wertverlauf:</b> Einmal pro Tag, an dem jemand die Seite öffnet, wird der Gesamtwert gespeichert und oben als Kurve gezeigt. In einem Deck zeigt die Kurve nur den Wert dieses Decks (ab dem 11.12.2026 aufgezeichnet).</p>
   <p><b>Mitglieder:</b> Wer die App nutzen soll, wird vom Besitzer unter „Mitglieder“ mit seiner E-Mail-Adresse freigeschaltet, als <i>Bearbeiter</i> oder <i>Leser</i>. Beim ersten Besuch erstellt jede Person mit dieser Adresse ein Konto mit eigenem Passwort.</p>
