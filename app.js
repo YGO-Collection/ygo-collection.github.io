@@ -171,9 +171,9 @@ function vOrt(v,id){
   <div class="row" style="margin-bottom:6px"><i class="fr k-${esc(l.kind)}" style="height:34px"></i><h2 style="margin:0">${esc(l.name)}</h2><span class="tag">${esc(KINDS[l.kind]||'')}</span><span class="sp"></span><button class="ghost rw" id="edl">Bearbeiten</button></div>
   ${l.note?`<p class="mut" style="margin:0 0 6px">${esc(l.note)}</p>`:''}
   <p style="margin:0 0 18px"><span id="lsum"></span></p>
-  <div class="row rw" style="margin-bottom:14px"><div class="ac" style="flex:1 1 280px"><input id="add" placeholder="Karte hinzufügen (deutscher oder englischer Name)…" autocomplete="off"><ul id="acl" class="hide"></ul></div><button id="imp">Liste einfügen</button><button id="exp">Liste kopieren</button></div>
+  <div class="row rw" style="margin-bottom:14px"><div class="ac" style="flex:1 1 280px"><input id="add" placeholder="Karte hinzufügen (deutscher oder englischer Name)…" autocomplete="off"><ul id="acl" class="hide"></ul></div><button id="foto">Fotos erkennen</button><button id="imp">Liste einfügen</button><button id="exp">Liste kopieren</button></div>
   <div id="ltab"></div>`;
-  $('#edl').onclick=()=>locDialog(id);$('#imp').onclick=()=>importDlg(id);$('#exp').onclick=()=>exportLoc(id);
+  $('#edl').onclick=()=>locDialog(id);$('#imp').onclick=()=>importDlg(id);$('#foto').onclick=()=>{importDlg(id);$('#pics').click()};$('#exp').onclick=()=>exportLoc(id);
   autocomplete($('#add'),$('#acl'),c=>{editCards(id,cs=>{const e=cs.find(x=>sameV(x,{id:c.id}));if(e)e.q=(+e.q||0)+1;else cs.push({id:c.id,q:1})});drawLoc(true)});
   drawLoc(true);
 }
