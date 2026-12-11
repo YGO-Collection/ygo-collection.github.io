@@ -110,3 +110,5 @@ pre,.scroll{overflow-x:auto}html{scroll-padding-top:72px}
 .pal button.on{border-color:var(--ink);box-shadow:0 0 0 2px var(--card) inset}.pal input[type=color]{width:40px;height:34px;min-height:34px;padding:2px;border-radius:8px}
 .kc{display:grid;grid-template-columns:7em minmax(0,1fr);gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
 @media(max-width:600px){.kc{grid-template-columns:1fr}}
+.pal button.auto{font-size:12px;font-weight:700;color:#fff;text-shadow:0 1px 2px #0008}
+.tag{background:color-mix(in srgb,var(--k,transparent) 16%,transparent);border-color:color-mix(in srgb,var(--k,var(--line)) 55%,var(--line))}

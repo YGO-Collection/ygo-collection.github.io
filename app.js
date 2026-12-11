@@ -135,7 +135,7 @@ function vUebersicht(v){
   v.innerHTML=`  ${LOCS.size?'':`<div class="note">Noch keine Decks angelegt. Starte unter <a href="#orte">Decks &amp; Orte</a> mit deinem ersten Deck, deinem Staple Binder oder der Kiste und füge Karten einzeln oder als Liste ein.</div>`}
   <div class="kpis"><div class="kpi"><span>Gesamtwert</span><b class="eur">${esc(eur(t.v))}</b></div><div class="kpi"><span>Karten</span><b>${t.n.toLocaleString('de-DE')}</b></div><div class="kpi"><span>Verschiedene Karten</span><b>${H.length.toLocaleString('de-DE')}</b></div><div class="kpi"><span>Decks / Orte</span><b>${LOCS.size}</b></div></div>
   <div class="grid2"><section><h2>Wert nach Ort-Typ</h2>${Object.entries(KINDS).map(([k,n])=>`<div class="bar"><span>${n}</span><i style="width:${Math.max(.5,t.kinds[k]/mx*100).toFixed(1)}%;background:var(--k-${k})"></i><span class="num eur">${esc(eur(t.kinds[k]))}</span></div>`).join('')}
-  <h2 style="margin-top:28px">Wertvollste Decks &amp; Orte</h2><table><tbody>${tl.map(([id,val])=>`<tr class="click" data-go="ort-${esc(id)}"><td><span class="cn"><i class="fr k-${esc(LOCS.get(id).kind)}"></i>${esc(LOCS.get(id).name)}</span></td><td class="num eur">${esc(eur(val))}</td></tr>`).join('')||'<tr><td class="mut">Noch leer</td></tr>'}</tbody></table></section>
+  <h2 style="margin-top:28px">Wertvollste Decks &amp; Orte</h2><table><tbody>${tl.map(([id,val])=>`<tr class="click" data-go="ort-${esc(id)}"><td><span class="cn"><i class="fr" style="background:${esc(locCol(id))}"></i>${esc(LOCS.get(id).name)}</span></td><td class="num eur">${esc(eur(val))}</td></tr>`).join('')||'<tr><td class="mut">Noch leer</td></tr>'}</tbody></table></section>
   <section><h2>Wertvollste Karten</h2><table class="stack"><thead><tr><th>Karte</th><th class="num">Anz.</th><th class="num">Stück</th><th class="num">Summe</th></tr></thead><tbody>${top.map(h=>`<tr class="click" data-find="${esc(cname(h.e))}"><td>${cellName(h.e)}</td><td class="num">${h.q}</td><td class="num">${esc(eur(unit(h.e)))}</td><td class="num eur">${esc(eur(h.v))}</td></tr>`).join('')||'<tr><td class="mut">Noch leer</td></tr>'}</tbody></table></section></div>`;
 }
 function verSel(e){const rs=prints(e.id);if(!rs.length)return '<span class="mut">Keine Set-Daten</span>';
@@ -148,7 +148,7 @@ function vOrte(v){
   <div class="row" style="margin-bottom:16px"><input id="oq" placeholder="Suchen…" style="flex:2 1 200px" value="${esc(oF.q)}"><select id="ok" style="flex:1 1 140px"><option value="">Alle Typen</option>${Object.entries(KINDS).map(([k,n])=>`<option value="${k}"${oF.k===k?' selected':''}>${n}</option>`).join('')}</select><select id="os" style="flex:1 1 140px"><option value="name">Name A–Z</option><option value="val"${oF.s==='val'?' selected':''}>Wert absteigend</option><option value="upd"${oF.s==='upd'?' selected':''}>Zuletzt geändert</option></select></div><div class="locs" id="locs"></div>`;
   const draw=()=>{let L=[...LOCS.entries()].filter(([id,l])=>(!oF.k||l.kind===oF.k)&&(!oF.q||norm(l.name+' '+(l.note||'')).includes(norm(oF.q))));
     L.sort(oF.s==='val'?(a,b)=>locVal(b[0])-locVal(a[0]):oF.s==='upd'?(a,b)=>(b[1].upd||0)-(a[1].upd||0):(a,b)=>a[1].name.localeCompare(b[1].name,'de'));
-    $('#locs').innerHTML=L.map(([id,l])=>`<a class="loc" href="#ort-${esc(id)}" style="--k:var(--k-${esc(l.kind)})"><h3>${esc(l.name)}</h3><div class="row"><span class="tag">${esc(KINDS[l.kind]||'Sonstiges')}</span><span class="mut">${locCount(id)} Karten</span><span class="sp"></span><b class="eur">${esc(eur(locVal(id)))}</b></div>${l.note?`<div class="mut" style="margin-top:6px">${esc(l.note)}</div>`:''}</a>`).join('')||'<p class="mut">Keine Treffer.</p>'};
+    $('#locs').innerHTML=L.map(([id,l])=>`<a class="loc" href="#ort-${esc(id)}" style="--k:${esc(locCol(id,l))}"><h3>${esc(l.name)}</h3><div class="row"><span class="tag">${esc(KINDS[l.kind]||'Sonstiges')}</span><span class="mut">${locCount(id)} Karten</span><span class="sp"></span><b class="eur">${esc(eur(locVal(id)))}</b></div>${l.note?`<div class="mut" style="margin-top:6px">${esc(l.note)}</div>`:''}</a>`).join('')||'<p class="mut">Keine Treffer.</p>'};
   draw();
   $('#oq').oninput=e=>{oF.q=e.target.value;draw()};$('#ok').onchange=e=>{oF.k=e.target.value;draw()};$('#os').onchange=e=>{oF.s=e.target.value;draw()};
   $('#newloc').onclick=()=>locDialog();
@@ -158,17 +158,28 @@ function locDialog(id){
   openDlg(`<h2>${id?'Bearbeiten':'Neu anlegen'}</h2><label>Name<input name="name" required value="${esc(l.name)}" placeholder="z. B. Snake-Eye Fire King"></label>
   <label>Typ<select name="kind">${Object.entries(KINDS).map(([k,n])=>`<option value="${k}"${l.kind===k?' selected':''}>${n}</option>`).join('')}</select></label>
   <label>Notiz<input name="note" value="${esc(l.note||'')}" placeholder="z. B. Deckbox rot, Regal 2"></label>
+  <div><div style="margin-bottom:6px">Farbe</div><div class="pal" id="lcol"><button type="button" class="auto${!(l.color||LC[id])?' on':''}" data-c="" title="Farbe der Kategorie" style="--c:var(--k-${esc(l.kind)})">A</button>${PAL.map(c=>`<button type="button" aria-label="${c}" data-c="${c}" style="--c:${c}" class="${(l.color||LC[id])===c?'on':''}"></button>`).join('')}<input type="color" data-c="x" value="${esc((l.color||LC[id]||'').startsWith('#')?(l.color||LC[id]):'#d9773a')}" title="Eigene Farbe"></div><input type="hidden" name="color" value="${esc(l.color||LC[id]||'')}"></div>
   <div class="row">${id?'<button type="button" class="ghost" id="del" style="color:var(--bad)">Löschen</button>':''}<span class="sp"></span><button value="x" formnovalidate>Abbrechen</button><button class="pri" value="ok">Speichern</button></div>`,
-  async f=>{const d={name:f.name.value.trim(),kind:f.kind.value,note:f.note.value.trim(),upd:Date.now()};if(!d.name)return;
-    d.updated_by=SESSION?.user?.email||null;let r;if(id){r=await sb.from('locs').update(d).eq('id',id);if(!r.error){LOCS.set(id,{...LOCS.get(id),...d});render();updHeader()}}else{const nid=rid();r=await sb.from('locs').insert({id:nid,...d,cards:[]});if(!r.error){LOCS.set(nid,{...d,cards:[]});location.hash='ort-'+nid}}if(r.error)toast('Speichern fehlgeschlagen: '+r.error.message)});
+  async f=>{const d={name:f.name.value.trim(),kind:f.kind.value,note:f.note.value.trim(),upd:Date.now(),color:f.color.value||null};if(!d.name)return;
+    d.updated_by=SESSION?.user?.email||null;const nid=id||rid();
+    const save=async x=>id?sb.from('locs').update(x).eq('id',id):sb.from('locs').insert({id:nid,...x,cards:[]});
+    let r=await save(d);
+    if(r.error&&/color/.test(r.error.message||'')){const {color,...rest}=d;r=await save(rest);if(!r.error){if(color)LC[nid]=color;else delete LC[nid];localStorage.setItem('ygo-lc',JSON.stringify(LC));d.color=undefined}}
+    if(r.error){toast('Speichern fehlgeschlagen: '+r.error.message);return}
+    if(id){LOCS.set(id,{...LOCS.get(id),...d});render();updHeader()}else{LOCS.set(nid,{...d,cards:[]});location.hash='ort-'+nid}});
+  const pick=c=>{$('#dlgf').color.value=c;for(const b of document.querySelectorAll('#lcol button'))b.classList.toggle('on',b.dataset.c===c)};
+  for(const b of document.querySelectorAll('#lcol button'))b.onclick=()=>pick(b.dataset.c);
+  $('#lcol input').oninput=e=>{pick(e.target.value)};
   if(id)$('#del').onclick=async()=>{if($('#del').dataset.sure){$('#dlg').close();const {error}=await sb.from('locs').delete().eq('id',id);if(error)toast('Löschen fehlgeschlagen');else{LOCS.delete(id);location.hash='orte'}}else{$('#del').dataset.sure=1;$('#del').textContent='Wirklich löschen?'}};
 }
+let LC={};try{LC=JSON.parse(localStorage.getItem('ygo-lc')||'{}')}catch(e){}
+const locCol=(id,l)=>{l=l||LOCS.get(id)||{};return l.color||LC[id]||`var(--k-${l.kind in KINDS?l.kind:'other'})`};
 let curLoc=null;
 function vOrt(v,id){
   const l=LOCS.get(id);if(!l){v.innerHTML='<p>Diesen Ort gibt es nicht (mehr). <a href="#orte">Zurück</a></p>';return}
   curLoc=id;
   v.innerHTML=`<p><a href="#orte">← Alle Decks &amp; Orte</a></p>
-  <div class="row" style="margin-bottom:6px"><i class="fr k-${esc(l.kind)}" style="height:34px"></i><h2 style="margin:0">${esc(l.name)}</h2><span class="tag">${esc(KINDS[l.kind]||'')}</span><span class="sp"></span><button class="ghost rw" id="edl">Bearbeiten</button></div>
+  <div class="row" style="margin-bottom:6px"><i class="fr" style="height:34px;background:${esc(locCol(id,l))}"></i><h2 style="margin:0">${esc(l.name)}</h2><span class="tag" style="--k:${esc(locCol(id,l))}">${esc(KINDS[l.kind]||'')}</span><span class="sp"></span><button class="ghost rw" id="edl">Bearbeiten</button></div>
   ${l.note?`<p class="mut" style="margin:0 0 6px">${esc(l.note)}</p>`:''}
   <p style="margin:0 0 18px"><span id="lsum"></span></p>
   <div class="row rw" style="margin-bottom:14px"><div class="ac" style="flex:1 1 280px"><input id="add" placeholder="Karte hinzufügen (deutscher oder englischer Name)…" autocomplete="off"><ul id="acl" class="hide"></ul></div><button id="foto">Fotos erkennen</button><button id="imp">Liste einfügen</button><button id="exp">Liste kopieren</button></div>
