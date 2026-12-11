@@ -127,3 +127,4 @@ main:has(#artbg) .lt tbody tr{background:color-mix(in srgb,var(--bg) 70%,transpa
 .lt tr.grp td{font-weight:600;color:var(--mut);font-size:14px;text-transform:uppercase;letter-spacing:.06em;padding:12px 8px 4px}
 .lt tr.gsec:first-child td{padding-top:6px}
 @media(max-width:600px){.lt tr.gsec,.lt tr.grp{display:block;padding:0;border:0}.lt tr.gsec td,.lt tr.grp td{display:block}}
+.exp{display:grid;gap:8px}.exp button{display:grid;gap:2px;text-align:left;padding:12px 14px}.exp button span{font-weight:400;color:var(--mut);font-size:14px}.exp button:hover{border-color:var(--acc)}

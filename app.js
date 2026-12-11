@@ -209,7 +209,7 @@ function vOrt(v,id){
   <div class="row" style="margin-bottom:6px"><i class="fr" style="height:34px;background:${esc(locCol(id,l))}"></i><h2 style="margin:0">${esc(l.name)}</h2><span class="tag" style="--k:${esc(locCol(id,l))}">${esc(KINDS[l.kind]||'')}</span><span class="sp"></span><button class="ghost rw" id="artb">Hintergrund</button><button class="ghost rw" id="edl">Bearbeiten</button></div>
   ${l.note?`<p class="mut" style="margin:0 0 6px">${esc(l.note)}</p>`:''}
   <p style="margin:0 0 18px"><span id="lsum"></span></p>
-  <div class="row rw" style="margin-bottom:14px"><div class="ac" style="flex:1 1 280px"><input id="add" placeholder="Karte hinzufügen (deutscher oder englischer Name)…" autocomplete="off"><ul id="acl" class="hide"></ul></div><button id="foto">Fotos erkennen</button><button id="imp">Liste einfügen</button><button id="exp">Liste kopieren</button></div>
+  <div class="row rw" style="margin-bottom:14px"><div class="ac" style="flex:1 1 280px"><input id="add" placeholder="Karte hinzufügen (deutscher oder englischer Name)…" autocomplete="off"><ul id="acl" class="hide"></ul></div><button id="foto">Fotos erkennen</button><button id="imp">Liste einfügen</button><button id="exp">Exportieren</button></div>
   <div class="row" style="margin-bottom:10px"><input id="lq" placeholder="In dieser Liste suchen…" style="flex:2 1 200px" value="${esc(lF.q)}"><select id="lso" style="flex:1 1 160px">${[['val','Summe absteigend'],['unit','Preis/Stück absteigend'],['name','Name A–Z'],['q','Anzahl absteigend'],['set','Set-Code'],['frame','Kartenart']].map(([k,n])=>`<option value="${k}"${lF.s===k?' selected':''}>${n}</option>`).join('')}</select><label class="row" style="gap:6px;flex:0 0 auto;font-size:15px"><input type="checkbox" id="lg" style="width:auto;min-height:auto"${lF.g?' checked':''}> nach Main/Extra Deck</label><label class="row" style="gap:6px;flex:0 0 auto;font-size:15px"><input type="checkbox" id="lnv" style="width:auto;min-height:auto"${lF.nv?' checked':''}> nur ohne Version</label></div>
   <div id="ltab"></div>`;
   $('#lq').oninput=e=>{lF.q=e.target.value;drawLoc(true);$('#lq').focus()};$('#lso').onchange=e=>{lF.s=e.target.value;drawLoc(true)};$('#lnv').onchange=e=>{lF.nv=e.target.checked;drawLoc(true)};$('#lg').onchange=e=>{lF.g=e.target.checked;drawLoc(true)};
@@ -343,8 +343,25 @@ function importDlg(id){
   $('#chk').onclick=()=>{const r=parseList($('#dlgf').t.value);
     $('#prev').innerHTML=`<p><b>${r.ok.reduce((s,o)=>s+o.q,0)}</b> Karten erkannt (${r.ok.length} verschiedene), Wert ${esc(eur(r.ok.reduce((s,o)=>s+o.q*(o.r&&o.r[4]!=null?o.r[4]:mkt(o.c.id)),0)))}.</p>${r.bad.length?`<p style="color:var(--bad)">Nicht erkannt: ${r.bad.map(b=>esc(b.q+'× '+b.n)).join(', ')}</p><label class="row"><input type="checkbox" name="bad" style="width:auto;min-height:auto"> Trotzdem als eigene Einträge übernehmen</label>`:''}`};
 }
-function exportLoc(id){const l=LOCS.get(id);const txt=l.name+'\n'+locCards(id).map(e=>`${e.q} ${cname(e)}${e.s?' ('+e.s+' '+(e.ra||'')+')':''}`).join('\n');
-  navigator.clipboard.writeText(txt).then(()=>toast('Liste kopiert'),()=>openDlg(`<h2>Liste</h2><textarea readonly>${esc(txt)}</textarea><div class="row"><span class="sp"></span><button value="x">Schließen</button></div>`))}
+function deckParts(id){const main=[],extra=[];let skip=0;
+  for(const e of locCards(id)){if(!e.id){skip+=+e.q||0;continue}const g=grpOf(e),n=Math.max(0,+e.q||0);if(g==='o'){skip+=n;continue}
+    for(let i=0;i<n;i++)(/^[fsxl]$/.test(g)?extra:main).push(+e.id)}
+  const ord=x=>GRPS.findIndex(g=>g[2]===grpOf({id:x}));main.sort((a,b)=>ord(a)-ord(b));extra.sort((a,b)=>ord(a)-ord(b));return {main,extra,skip}}
+const ydkeOf=a=>{const u=new Uint8Array(a.length*4);const v=new DataView(u.buffer);a.forEach((x,i)=>v.setUint32(i*4,x,true));let s='';for(const c of u)s+=String.fromCharCode(c);return btoa(s)};
+function exportLoc(id){const l=LOCS.get(id),{main,extra,skip}=deckParts(id);
+  const txt=l.name+'\n'+locCards(id).map(e=>`${e.q} ${cname(e)}${e.s?' ('+e.s+' '+(e.ra||'')+')':''}`).join('\n');
+  const ydk=`#created by YGO-Collection\n#main\n${main.join('\n')}${main.length?'\n':''}#extra\n${extra.join('\n')}${extra.length?'\n':''}!side\n`;
+  const ydke=`ydke://${ydkeOf(main)}!${ydkeOf(extra)}!!`;
+  const copy=(t,m)=>navigator.clipboard.writeText(t).then(()=>toast(m),()=>{$('#exo').value=t;$('#exo').classList.remove('hide');$('#exo').select()});
+  openDlg(`<h2>Deck exportieren</h2>
+  <p style="margin:0"><b>${main.length}</b> Karten im Main Deck, <b>${extra.length}</b> im Extra Deck.${skip?` ${skip} eigene oder unbekannte Einträge werden ausgelassen.`:''}${main.length&&(main.length<40||main.length>60)?' <span style="color:var(--bad)">Hinweis: Ein Main Deck braucht 40 bis 60 Karten.</span>':''}${extra.length>15?' <span style="color:var(--bad)">Hinweis: Das Extra Deck hat mehr als 15 Karten.</span>':''}</p>
+  <div class="exp"><button type="button" id="xydk"><b>.ydk-Datei herunterladen</b><span>Für YGO Omega, Duelingbook und EDOPro. Dort im Deck-Editor „Import“ bzw. „Upload“ wählen.</span></button>
+  <button type="button" id="xydke"><b>YDKe-Code kopieren</b><span>Für YGO Omega und EDOPro: Code kopieren und im Deck-Editor einfügen.</span></button>
+  <button type="button" id="xtxt"><b>Als Text kopieren</b><span>Liste mit Anzahl, Namen und Set-Code, z. B. für Nachrichten.</span></button></div>
+  <textarea id="exo" class="hide" readonly></textarea>
+  <div class="row"><span class="sp"></span><button value="x" formnovalidate>Schließen</button></div>`,null);
+  $('#xydk').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([ydk],{type:'text/plain'}));a.download=(l.name.replace(/[\\/:*?"<>|]+/g,'_').trim()||'deck')+'.ydk';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);toast('.ydk-Datei gespeichert')};
+  $('#xydke').onclick=()=>copy(ydke,'YDKe-Code kopiert');$('#xtxt').onclick=()=>copy(txt,'Liste kopiert')}
 function autocomplete(inp,ul,pick){
   let res=[],sel=0;const show=()=>{ul.classList.toggle('hide',!res.length);ul.innerHTML=res.map((c,i)=>`<li data-i="${i}" class="${i===sel?'on':''}"><i class="fr fr-${esc(c.f)}"></i><span>${esc(c.en)}${c.de?`<small class="mut" style="display:block;font-size:13px">${esc(c.de)}</small>`:''}</span><span class="num eur">${esc(eur(mkt(c.id)))}</span></li>`).join('')};
   inp.oninput=()=>{res=search(inp.value);sel=0;show()};
