@@ -4,7 +4,8 @@ const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const eurF=new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR'});
 const eur=v=>eurF.format(v||0);
-const KINDS={deck:'Deck',binder:'Binder',box:'Kiste',other:'Sonstiges'};
+const KBASE={deck:'Deck',binder:'Binder',box:'Kiste'};let KINDS={...KBASE,other:'Sonstiges'},CUSTOMK=[],SETTINGS_OK=null;
+function setKinds(list){CUSTOMK=Array.isArray(list)?list:[];KINDS={...KBASE};for(const c of CUSTOMK)KINDS[c.k]=c.n;KINDS.other='Sonstiges';if(typeof applyUI==='function')applyUI()}
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const rid=()=>Array.from(crypto.getRandomValues(new Uint8Array(8)),b=>'abcdefghijkmnpqrstuvwxyz23456789'[b%32]).join('');
 const norm=s=>String(s).toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g,'').replace(/ß/g,'ss').replace(/[^a-z0-9]+/g,' ').trim();
@@ -57,7 +58,7 @@ const locCards=id=>pend.get(id)||LOCS.get(id)?.cards||[];
 const locVal=id=>locCards(id).reduce((s,e)=>s+unit(e)*(+e.q||0),0);
 const locCount=id=>locCards(id).reduce((s,e)=>s+(+e.q||0),0);
 function totals(){
-  let v=0,n=0;const kinds={deck:0,binder:0,box:0,other:0};
+  let v=0,n=0;const kinds={};for(const k in KINDS)kinds[k]=0;
   for(const [id,l] of LOCS){const lv=locVal(id);v+=lv;n+=locCount(id);kinds[l.kind in kinds?l.kind:'other']+=lv}
   return {v:Math.round(v*100)/100,n,kinds};
 }
@@ -70,7 +71,7 @@ function allHoldings(){
 function queueSave(id){
   clearTimeout(timers.get(id));
   timers.set(id,setTimeout(async()=>{timers.delete(id);const cards=pend.get(id);if(!cards)return;
-    const {error}=await sb.from('locs').update({cards,upd:Date.now(),updated_by:SESSION?.user?.email||null}).eq('id',id);if(error)toast('Speichern fehlgeschlagen: '+error.message);else if(LOCS.has(id))LOCS.set(id,{...LOCS.get(id),cards});
+    const {error}=await sb.from('locs').update({cards,upd:Date.now(),updated_by:SESSION?.user?.user_metadata?.username||SESSION?.user?.email||null}).eq('id',id);if(error)toast('Speichern fehlgeschlagen: '+error.message);else if(LOCS.has(id))LOCS.set(id,{...LOCS.get(id),cards});
     if(!timers.has(id))pend.delete(id);snapHist();updHeader();},600));
 }
 function editCards(id,fn){const c=structuredClone(locCards(id));fn(c);pend.set(id,c);queueSave(id);updHeader();}
@@ -142,16 +143,21 @@ function verSel(e){const rs=prints(e.id);if(!rs.length)return '<span class="mut"
   return `<select class="ver" data-f="v" aria-label="Version"><option value="">Günstigste Version · ${esc(eur(mkt(e.id)))}</option>${rs.map((r,i)=>{const pr=r[3]&&PRICES['p'+r[3]]!=null?PRICES['p'+r[3]]:r[4];return `<option value="${i}"${r[0]===e.s&&r[1]===e.ra?' selected':''}>${esc(r[0])} · ${esc(r[1])} · ${esc(SETS[r[2]]||'')} · ${pr!=null?(r[5]?'':'≈ ')+esc(eur(pr)):'kein Preis'}</option>`}).join('')}</select>`}
 function cellName(e){const c=e.id&&card(e.id);return `<span class="cn"><i class="fr fr-${esc(c?.f||'c')}"></i><span>${esc(cname(e))}${c?.de?`<small>${esc(c.de)}</small>`:''}${e.s?`<small>${esc(plabel(e))}</small>`:''}${e.r?`<small>${esc(e.r)}</small>`:''}${!e.id?'<small>Eigener Eintrag, Preis manuell</small>':''}</span></span>`}
 
-let oF={q:'',k:'',s:'name'};
+let oF={q:'',k:'',s:'name',f:'',c:false};
 function vOrte(v){
-  v.innerHTML=`<div class="row" style="margin-bottom:16px"><h2 style="margin:0">Decks &amp; Orte</h2><span class="sp"></span><button class="pri rw" id="newloc">Neu anlegen</button></div>
-  <div class="row" style="margin-bottom:16px"><input id="oq" placeholder="Suchen…" style="flex:2 1 200px" value="${esc(oF.q)}"><select id="ok" style="flex:1 1 140px"><option value="">Alle Typen</option>${Object.entries(KINDS).map(([k,n])=>`<option value="${k}"${oF.k===k?' selected':''}>${n}</option>`).join('')}</select><select id="os" style="flex:1 1 140px"><option value="name">Name A–Z</option><option value="val"${oF.s==='val'?' selected':''}>Wert absteigend</option><option value="upd"${oF.s==='upd'?' selected':''}>Zuletzt geändert</option></select></div><div class="locs" id="locs"></div>`;
-  const draw=()=>{let L=[...LOCS.entries()].filter(([id,l])=>(!oF.k||l.kind===oF.k)&&(!oF.q||norm(l.name+' '+(l.note||'')).includes(norm(oF.q))));
-    L.sort(oF.s==='val'?(a,b)=>locVal(b[0])-locVal(a[0]):oF.s==='upd'?(a,b)=>(b[1].upd||0)-(a[1].upd||0):(a,b)=>a[1].name.localeCompare(b[1].name,'de'));
+  v.innerHTML=`<div class="row" style="margin-bottom:16px"><h2 style="margin:0">Decks &amp; Orte</h2><span class="sp"></span><button class="rw" id="kinds">Typen</button><button class="pri rw" id="newloc">Neu anlegen</button></div>
+  <div class="row" style="margin-bottom:16px"><input id="oq" placeholder="Suchen…" style="flex:2 1 200px" value="${esc(oF.q)}"><select id="ok" style="flex:1 1 140px"><option value="">Alle Typen</option>${Object.entries(KINDS).map(([k,n])=>`<option value="${k}"${oF.k===k?' selected':''}>${n}</option>`).join('')}</select><select id="of" style="flex:1 1 140px">${[['','Alle'],['full','Mit Karten'],['empty','Leer'],['nover','Mit Karten ohne Version']].map(([k,n])=>`<option value="${k}"${oF.f===k?' selected':''}>${n}</option>`).join('')}</select><select id="os" style="flex:1 1 140px">${[['name','Name A–Z'],['name-','Name Z–A'],['val','Wert absteigend'],['val-','Wert aufsteigend'],['cnt','Meiste Karten'],['cnt-','Wenigste Karten'],['upd','Zuletzt geändert'],['kind','Nach Typ']].map(([k,n])=>`<option value="${k}"${oF.s===k?' selected':''}>${n}</option>`).join('')}</select><label class="row" style="gap:6px;flex:0 0 auto;font-size:15px"><input type="checkbox" id="oc" style="width:auto;min-height:auto"${oF.c?' checked':''}> auch Karten durchsuchen</label></div><div class="locs" id="locs"></div>`;
+  const draw=()=>{const q=norm(oF.q);
+    const hasCard=l=>(l.cards||[]).some(e=>{const c=e.id&&card(e.id);return norm(cname(e)).includes(q)||(c?.de&&norm(c.de).includes(q))});
+    let L=[...LOCS.entries()].filter(([id,l])=>(!oF.k||l.kind===oF.k)&&(!q||norm(l.name+' '+(l.note||'')).includes(q)||(oF.c&&hasCard(l)))
+      &&(!oF.f||(oF.f==='full'?locCount(id)>0:oF.f==='empty'?locCount(id)===0:(l.cards||[]).some(e=>e.id&&!e.s))));
+    const byName=(a,b)=>a[1].name.localeCompare(b[1].name,'de');
+    const S={name:byName,'name-':(a,b)=>-byName(a,b),val:(a,b)=>locVal(b[0])-locVal(a[0]),'val-':(a,b)=>locVal(a[0])-locVal(b[0]),cnt:(a,b)=>locCount(b[0])-locCount(a[0]),'cnt-':(a,b)=>locCount(a[0])-locCount(b[0]),upd:(a,b)=>(b[1].upd||0)-(a[1].upd||0),kind:(a,b)=>(KINDS[a[1].kind]||'').localeCompare(KINDS[b[1].kind]||'','de')||byName(a,b)};
+    L.sort(S[oF.s]||byName);
     $('#locs').innerHTML=L.map(([id,l])=>`<a class="loc" href="#ort-${esc(id)}" style="--k:${esc(locCol(id,l))}"><h3>${esc(l.name)}</h3><div class="row"><span class="tag">${esc(KINDS[l.kind]||'Sonstiges')}</span><span class="mut">${locCount(id)} Karten</span><span class="sp"></span><b class="eur">${esc(eur(locVal(id)))}</b></div>${l.note?`<div class="mut" style="margin-top:6px">${esc(l.note)}</div>`:''}</a>`).join('')||'<p class="mut">Keine Treffer.</p>'};
   draw();
-  $('#oq').oninput=e=>{oF.q=e.target.value;draw()};$('#ok').onchange=e=>{oF.k=e.target.value;draw()};$('#os').onchange=e=>{oF.s=e.target.value;draw()};
-  $('#newloc').onclick=()=>locDialog();
+  $('#oq').oninput=e=>{oF.q=e.target.value;draw()};$('#ok').onchange=e=>{oF.k=e.target.value;draw()};$('#os').onchange=e=>{oF.s=e.target.value;draw()};$('#of').onchange=e=>{oF.f=e.target.value;draw()};$('#oc').onchange=e=>{oF.c=e.target.checked;draw()};
+  $('#newloc').onclick=()=>locDialog();$('#kinds').onclick=kindsDlg;
 }
 function locDialog(id){
   const l=id?LOCS.get(id):{name:'',kind:'deck',note:''};
@@ -161,7 +167,7 @@ function locDialog(id){
   <div><div style="margin-bottom:6px">Farbe</div><div class="pal" id="lcol"><button type="button" class="auto${!(l.color||LC[id])?' on':''}" data-c="" title="Farbe der Kategorie" style="--c:var(--k-${esc(l.kind)})">A</button>${PAL.map(c=>`<button type="button" aria-label="${c}" data-c="${c}" style="--c:${c}" class="${(l.color||LC[id])===c?'on':''}"></button>`).join('')}<input type="color" data-c="x" value="${esc((l.color||LC[id]||'').startsWith('#')?(l.color||LC[id]):'#d9773a')}" title="Eigene Farbe"></div><input type="hidden" name="color" value="${esc(l.color||LC[id]||'')}"></div>
   <div class="row">${id?'<button type="button" class="ghost" id="del" style="color:var(--bad)">Löschen</button>':''}<span class="sp"></span><button value="x" formnovalidate>Abbrechen</button><button class="pri" value="ok">Speichern</button></div>`,
   async f=>{const d={name:f.name.value.trim(),kind:f.kind.value,note:f.note.value.trim(),upd:Date.now(),color:f.color.value||null};if(!d.name)return;
-    d.updated_by=SESSION?.user?.email||null;const nid=id||rid();
+    d.updated_by=SESSION?.user?.user_metadata?.username||SESSION?.user?.email||null;const nid=id||rid();
     const save=async x=>id?sb.from('locs').update(x).eq('id',id):sb.from('locs').insert({id:nid,...x,cards:[]});
     let r=await save(d);
     if(r.error&&/color/.test(r.error.message||'')){const {color,...rest}=d;r=await save(rest);if(!r.error){if(color)LC[nid]=color;else delete LC[nid];localStorage.setItem('ygo-lc',JSON.stringify(LC));d.color=undefined}}
@@ -174,7 +180,7 @@ function locDialog(id){
 }
 let LC={};try{LC=JSON.parse(localStorage.getItem('ygo-lc')||'{}')}catch(e){}
 const locCol=(id,l)=>{l=l||LOCS.get(id)||{};return l.color||LC[id]||`var(--k-${l.kind in KINDS?l.kind:'other'})`};
-let curLoc=null;
+let curLoc=null,lF={q:'',s:'val',nv:false};
 function vOrt(v,id){
   const l=LOCS.get(id);if(!l){v.innerHTML='<p>Diesen Ort gibt es nicht (mehr). <a href="#orte">Zurück</a></p>';return}
   curLoc=id;
@@ -183,7 +189,9 @@ function vOrt(v,id){
   ${l.note?`<p class="mut" style="margin:0 0 6px">${esc(l.note)}</p>`:''}
   <p style="margin:0 0 18px"><span id="lsum"></span></p>
   <div class="row rw" style="margin-bottom:14px"><div class="ac" style="flex:1 1 280px"><input id="add" placeholder="Karte hinzufügen (deutscher oder englischer Name)…" autocomplete="off"><ul id="acl" class="hide"></ul></div><button id="foto">Fotos erkennen</button><button id="imp">Liste einfügen</button><button id="exp">Liste kopieren</button></div>
+  <div class="row" style="margin-bottom:10px"><input id="lq" placeholder="In dieser Liste suchen…" style="flex:2 1 200px" value="${esc(lF.q)}"><select id="lso" style="flex:1 1 160px">${[['val','Summe absteigend'],['unit','Preis/Stück absteigend'],['name','Name A–Z'],['q','Anzahl absteigend'],['set','Set-Code'],['frame','Kartenart']].map(([k,n])=>`<option value="${k}"${lF.s===k?' selected':''}>${n}</option>`).join('')}</select><label class="row" style="gap:6px;flex:0 0 auto;font-size:15px"><input type="checkbox" id="lnv" style="width:auto;min-height:auto"${lF.nv?' checked':''}> nur ohne Version</label></div>
   <div id="ltab"></div>`;
+  $('#lq').oninput=e=>{lF.q=e.target.value;drawLoc(true);$('#lq').focus()};$('#lso').onchange=e=>{lF.s=e.target.value;drawLoc(true)};$('#lnv').onchange=e=>{lF.nv=e.target.checked;drawLoc(true)};
   $('#edl').onclick=()=>locDialog(id);$('#imp').onclick=()=>importDlg(id);$('#foto').onclick=()=>{importDlg(id);$('#pics').click()};$('#exp').onclick=()=>exportLoc(id);
   autocomplete($('#add'),$('#acl'),c=>{editCards(id,cs=>{const e=cs.find(x=>sameV(x,{id:c.id}));if(e)e.q=(+e.q||0)+1;else cs.push({id:c.id,q:1})});drawLoc(true)});
   drawLoc(true);
@@ -193,7 +201,10 @@ function drawLoc(force){
   if(!force&&t.contains(document.activeElement)){t.dataset.dirty=1;return}
   const cs=locCards(id);
   $('#lsum').innerHTML=`<b>${locCount(id)}</b> Karten · Wert <b class="eur">${esc(eur(locVal(id)))}</b>`;
-  const order=cs.map((e,i)=>[e,i]).sort((a,b)=>unit(b[0])*b[0].q-unit(a[0])*a[0].q);
+  const q=norm(lF.q),FR='nerfsxlSTtkc';
+  const LS={val:(a,b)=>unit(b[0])*b[0].q-unit(a[0])*a[0].q,unit:(a,b)=>unit(b[0])-unit(a[0]),name:(a,b)=>cname(a[0]).localeCompare(cname(b[0]),'de'),q:(a,b)=>b[0].q-a[0].q,
+    set:(a,b)=>(a[0].s||'~').localeCompare(b[0].s||'~')||cname(a[0]).localeCompare(cname(b[0]),'de'),frame:(a,b)=>FR.indexOf((card(a[0].id)?.f||'?')[0])-FR.indexOf((card(b[0].id)?.f||'?')[0])||cname(a[0]).localeCompare(cname(b[0]),'de')};
+  const order=cs.map((e,i)=>[e,i]).filter(([e])=>(!q||norm(cname(e)).includes(q)||(e.id&&card(e.id)?.de&&norm(card(e.id).de).includes(q))||norm(e.s||'').includes(q))&&(!lF.nv||(e.id&&!e.s))).sort(LS[lF.s]||LS.val);
   t.innerHTML=cs.length?`<table class="lt"><thead><tr><th>Anz.</th><th>Karte</th><th>Version (Set · Rarität)</th><th class="num">Preis/Stk</th><th class="num">Summe</th><th></th></tr></thead><tbody>${order.map(([e,i])=>`<tr data-i="${i}">
   <td><input class="q" type="number" min="0" inputmode="numeric" value="${esc(e.q)}" data-f="q" aria-label="Anzahl"></td><td>${cellName(e)}</td>
   <td>${e.id?verSel(e):''}</td>
@@ -314,15 +325,18 @@ function autocomplete(inp,ul,pick){
   ul.onmousedown=e=>{const li=e.target.closest('li');if(li){e.preventDefault();pick(res[+li.dataset.i]);inp.value='';res=[];show();inp.focus()}};
   inp.onblur=()=>setTimeout(()=>{res=[];show()},150);
 }
-let sQ='';
+let sQ='',sS='q',sMin='';
 function vSuche(v){
-  v.innerHTML=`<h2>Wo liegt welche Karte?</h2><input id="sq" placeholder="Kartenname eingeben (deutsch oder englisch)…" value="${esc(sQ)}" autocomplete="off"><div id="sres" style="margin-top:16px"></div>`;
-  const draw=()=>{const q=norm(sQ);if(q.length<2){$('#sres').innerHTML='<p class="mut">Mindestens zwei Buchstaben eingeben.</p>';return}
-    const H=allHoldings().filter(h=>{const c=h.e.id&&card(h.e.id);return norm(cname(h.e)).includes(q)||(c?.de&&norm(c.de).includes(q))}).sort((a,b)=>b.q-a.q).slice(0,60);
-    const not=search(sQ,8).filter(c=>!H.some(h=>h.e.id===c.id));
+  v.innerHTML=`<h2>Wo liegt welche Karte?</h2><input id="sq" placeholder="Kartenname eingeben (deutsch oder englisch)…" value="${esc(sQ)}" autocomplete="off">
+  <div class="row" style="margin-top:10px"><select id="ss" style="flex:1 1 160px">${[['q','Meiste Exemplare'],['v','Höchster Gesamtwert'],['u','Höchster Preis/Stück'],['n','Name A–Z']].map(([k,n])=>`<option value="${k}"${sS===k?' selected':''}>${n}</option>`).join('')}</select><label class="row" style="gap:6px;flex:1 1 200px;font-size:15px">ab<input id="smin" inputmode="decimal" placeholder="0,00" value="${esc(sMin)}" style="width:90px"> € pro Stück</label></div>
+  <p class="mut" style="font-size:14px;margin:6px 0 0">Tipp: Ohne Namen, aber mit Mindestpreis siehst du alle wertvollen Karten deiner Sammlung.</p><div id="sres" style="margin-top:16px"></div>`;
+  const draw=()=>{const q=norm(sQ),mn=parseFloat(String(sMin).replace(',','.'))||0;if(q.length<2&&!mn){$('#sres').innerHTML='<p class="mut">Mindestens zwei Buchstaben eingeben oder einen Mindestpreis setzen.</p>';return}
+    const SS={q:(a,b)=>b.q-a.q,v:(a,b)=>b.v-a.v,u:(a,b)=>b.v/b.q-a.v/a.q,n:(a,b)=>cname(a.e).localeCompare(cname(b.e),'de')};
+    const H=allHoldings().filter(h=>{const c=h.e.id&&card(h.e.id);return (q.length<2||norm(cname(h.e)).includes(q)||(c?.de&&norm(c.de).includes(q)))&&(!mn||h.v/h.q>=mn)}).sort(SS[sS]||SS.q).slice(0,200);
+    const not=q.length<2?[]:search(sQ,8).filter(c=>!H.some(h=>h.e.id===c.id));
     $('#sres').innerHTML=(H.length?`<table class="stack"><thead><tr><th>Karte</th><th class="num">Gesamt</th><th>Liegt in</th><th class="num">Wert</th></tr></thead><tbody>${H.map(h=>`<tr><td>${cellName(h.e)}</td><td class="num">${h.q}</td><td>${h.locs.map(([lid,q])=>`<a href="#ort-${esc(lid)}">${esc(LOCS.get(lid)?.name)}</a> ×${q}`).join(', ')}</td><td class="num eur">${esc(eur(h.v))}</td></tr>`).join('')}</tbody></table>`:'<p class="mut">In der Sammlung nicht gefunden.</p>')+
     (not.length?`<h3 style="margin:24px 0 8px">Nicht in der Sammlung</h3><table><tbody>${not.map(c=>`<tr><td>${cellName({id:c.id})}</td><td class="num eur">${esc(eur(mkt(c.id)))}</td></tr>`).join('')}</tbody></table>`:'')};
-  draw();$('#sq').oninput=e=>{sQ=e.target.value;draw()};$('#sq').focus();
+  draw();$('#sq').oninput=e=>{sQ=e.target.value;draw()};$('#ss').onchange=e=>{sS=e.target.value;draw()};$('#smin').oninput=e=>{sMin=e.target.value;draw()};$('#sq').focus();
 }
 function vHilfe(v){
   v.innerHTML=`<h2>So funktioniert es</h2><div style="max-width:70ch">
@@ -341,10 +355,11 @@ function openDlg(html,onOk){const d=$('#dlg'),f=$('#dlgf');f.innerHTML=html;d.re
 /* ---------- Design ---------- */
 const SKINS=[['violett','Violett','radial-gradient(120% 140% at 85% 0%,#3d2a5c,#160f1f)','#e2ad2a'],['nacht','Mitternacht','radial-gradient(90% 120% at 90% 0%,#0e3a5c,#070d18)','#38bdf8'],['pharao','Pharao','linear-gradient(170deg,#2a2015,#17120c)','#d9a521'],['klar','Klar','#ffffff','#2563eb'],['neon','Neon','linear-gradient(120deg,#2e0b3d,#052a33)','linear-gradient(90deg,#f0abfc,#5eead4)']];
 const KDEF={deck:'#d9773a',binder:'#1f9e8a',box:'#b5407e',other:'#8a8a8a'};
+const kdef=k=>KDEF[k]||CUSTOMK.find(c=>c.k===k)?.c||'#8a8a8a';
 const PAL=['#e5484d','#f76b15','#d9773a','#f5c518','#a3c13a','#30a46c','#1f9e8a','#12a5c4','#3e8ef7','#6e56cf','#8e4ec6','#b5407e','#e93d82','#8d6e52','#8a8a8a','#3a3f4b'];
 let UI={};try{UI=JSON.parse(localStorage.getItem('ygo-ui')||'{}')}catch(e){}
 function applyUI(){const r=document.documentElement;r.dataset.skin=UI.skin||'violett';if(UI.mode)r.dataset.theme=UI.mode;else delete r.dataset.theme;
-  for(const k in KDEF)r.style.setProperty('--k-'+k,(UI.kc||{})[k]||KDEF[k]);
+  for(const k in KINDS)r.style.setProperty('--k-'+k,(UI.kc||{})[k]||kdef(k));
   document.querySelector('meta[name=theme-color]')?.setAttribute('content',getComputedStyle(r).getPropertyValue('--band').trim()||'#241a30')}
 function saveUI(){localStorage.setItem('ygo-ui',JSON.stringify(UI));applyUI();if(typeof drawChart==='function')drawChart()}
 function designDlg(){
@@ -354,7 +369,7 @@ function designDlg(){
   <label>Hell oder dunkel<select id="dmode"><option value="">Wie das Gerät</option><option value="light"${UI.mode==='light'?' selected':''}>Hell</option><option value="dark"${UI.mode==='dark'?' selected':''}>Dunkel</option></select></label>
   <p class="mut" style="margin:0;font-size:14px">Mitternacht und Neon sind immer dunkel, Pharao immer hell. Die Auswahl gilt für dieses Gerät.</p>
   <h3 style="margin-top:8px">Farben der Kategorien</h3>
-  ${Object.entries(KINDS).map(([k,n])=>{const cur=(UI.kc||{})[k]||KDEF[k];return `<div class="kc"><span class="cn"><i class="fr k-${k}" style="height:22px"></i>${n}</span><div class="pal">${PAL.map(c=>`<button type="button" aria-label="${c}" data-k="${k}" data-c="${c}" style="--c:${c}" class="${c===cur?'on':''}"></button>`).join('')}<input type="color" data-k="${k}" value="${cur}" title="Eigene Farbe"></div></div>`}).join('')}
+  ${Object.entries(KINDS).map(([k,n])=>{const cur=(UI.kc||{})[k]||kdef(k);return `<div class="kc"><span class="cn"><i class="fr" style="height:22px;background:var(--k-${k})"></i>${n}</span><div class="pal">${PAL.map(c=>`<button type="button" aria-label="${c}" data-k="${k}" data-c="${c}" style="--c:${c}" class="${c===cur?'on':''}"></button>`).join('')}<input type="color" data-k="${k}" value="${cur}" title="Eigene Farbe"></div></div>`}).join('')}
   <div class="row"><button type="button" class="ghost" id="dreset">Zurücksetzen</button><span class="sp"></span><button class="pri" value="x" formnovalidate>Fertig</button></div>`;
     for(const b of all('#dlgf .skin'))b.onclick=()=>{UI.skin=b.dataset.skin;saveUI();draw()};
     $('#dmode').onchange=e=>{UI.mode=e.target.value;saveUI()};
@@ -366,8 +381,37 @@ applyUI();
 addEventListener('hashchange',()=>{curLoc=null;render();scrollTo(0,0)});
 render();loadCards();
 function setRole(r){ROLE=r;canWrite=r==='owner'||r==='editor';document.body.classList.toggle('ro',!canWrite);
-  $('#navm').classList.toggle('hide',r!=='owner');$('#who').innerHTML=SESSION?`<span>${esc(SESSION.user.email)} · ${esc({owner:'Besitzer',editor:'Bearbeiter',viewer:'Leser'}[r]||'kein Zugriff')}</span><button id="dsg">Design</button><button id="pwc">Passwort ändern</button><button id="out">Abmelden</button>`:'';
-  if(SESSION){$('#pwc').onclick=pwDlg;$('#dsg').onclick=designDlg}if(SESSION)$('#out').onclick=async()=>{await sb.auth.signOut();location.reload()}}
+  $('#navm').classList.toggle('hide',r!=='owner');$('#who').innerHTML=SESSION?`<span>${esc(uname())} · ${esc({owner:'Besitzer',editor:'Bearbeiter',viewer:'Leser'}[r]||'kein Zugriff')}</span><button id="dsg">Design</button><button id="acc">Konto</button>`:'';
+  if(SESSION){$('#dsg').onclick=designDlg;$('#acc').onclick=accDlg;if(!SESSION.user.user_metadata?.username&&!accAsked&&!localStorage.getItem('ygo-unskip')){accAsked=true;setTimeout(()=>{if(!SESSION?.user?.user_metadata?.username&&!$('#dlg').open)accDlg(true)},300)}}}
+let accAsked=false;
+const uname=()=>SESSION?.user?.user_metadata?.username||'Konto';
+function accDlg(first){openDlg(`<h2>${first?'Wie möchtest du heißen?':'Konto'}</h2>${first?'<p class="mut" style="margin:0">Dieser Benutzername wird oben in der App angezeigt statt deiner E-Mail-Adresse.</p>':''}
+  <label>Benutzername<input name="un" required maxlength="30" value="${esc(SESSION.user.user_metadata?.username||'')}" placeholder="z. B. Wladi" autocomplete="nickname"></label>
+  ${first?'':`<p class="mut" style="margin:0;font-size:14px">Angemeldet mit ${esc(SESSION.user.email)}</p><div class="row"><button type="button" id="pwc">Passwort ändern</button><button type="button" id="out">Abmelden</button></div>`}
+  <div class="row"><span class="sp"></span><button value="x" formnovalidate>${first?'Später':'Schließen'}</button><button class="pri" value="ok">Speichern</button></div>`,
+  async f=>{const {data,error}=await sb.auth.updateUser({data:{username:f.un.value.trim()}});if(error){toast('Fehler: '+error.message);return}if(data?.user)SESSION={...SESSION,user:data.user};setRole(ROLE);toast('Benutzername gespeichert')});
+  if(first)$('#dlgf').querySelector('button[value=x]').addEventListener('click',()=>localStorage.setItem('ygo-unskip','1'));
+  if(!first){$('#pwc').onclick=()=>{$('#dlg').close();pwDlg()};$('#out').onclick=async()=>{await sb.auth.signOut();location.reload()}}}
+async function loadSettings(){const {data,error}=await sb.from('settings').select('*');SETTINGS_OK=!error;if(error)return;const k=(data||[]).find(x=>x.key==='kinds');setKinds(k?.value)}
+async function saveKinds(list){const {error}=await sb.from('settings').upsert({key:'kinds',value:list,upd:Date.now()});if(error){toast('Speichern fehlgeschlagen: '+error.message);return false}setKinds(list);rerender();return true}
+function kindsDlg(){
+  const used=k=>[...LOCS.values()].filter(l=>l.kind===k).length;
+  const draw=()=>{$('#dlgf').innerHTML=`<h2>Typen</h2>
+  ${SETTINGS_OK===false?'<div class="note">Für eigene Typen muss einmal die Datei <b>supabase/erweiterung.sql</b> im Supabase SQL-Editor ausgeführt werden.</div>':''}
+  <table><tbody>${Object.entries(KINDS).map(([k,n])=>{const c=CUSTOMK.find(x=>x.k===k);return `<tr><td><span class="cn"><i class="fr" style="background:var(--k-${k})"></i>${esc(n)}</span></td><td class="mut num">${used(k)} Orte</td><td class="num">${c?`<button type="button" class="ghost sm" data-ren="${k}">Umbenennen</button><button type="button" class="ghost sm" data-del="${k}" style="color:var(--bad)">Löschen</button>`:'<span class="mut" style="font-size:13px">fest</span>'}</td></tr>`}).join('')}</tbody></table>
+  <h3>Neuer Typ</h3>
+  <div class="row"><input id="kn" maxlength="30" placeholder="z. B. Sammelmappe, Verkauf, Tauschordner" style="flex:1 1 220px"><button type="button" class="pri" id="kadd">Hinzufügen</button></div>
+  <div class="pal" id="kpal">${PAL.map((c,i)=>`<button type="button" aria-label="${c}" data-c="${c}" style="--c:${c}" class="${i===9?'on':''}"></button>`).join('')}</div>
+  <p class="mut" style="margin:0;font-size:14px">Die Farbe kannst du später unter „Design“ ändern. Typen gelten für alle Mitglieder.</p>
+  <div class="row"><span class="sp"></span><button value="x" formnovalidate>Fertig</button></div>`;
+    let col=PAL[9];
+    for(const b of document.querySelectorAll('#kpal button'))b.onclick=()=>{col=b.dataset.c;for(const x of document.querySelectorAll('#kpal button'))x.classList.toggle('on',x===b)};
+    $('#kadd').onclick=async()=>{const n=$('#kn').value.trim();if(!n)return;if(Object.values(KINDS).some(x=>x.toLowerCase()===n.toLowerCase())){toast('Diesen Typ gibt es schon');return}
+      if(await saveKinds([...CUSTOMK,{k:'c'+Date.now().toString(36),n,c:col}]))draw()};
+    for(const b of document.querySelectorAll('[data-ren]'))b.onclick=async()=>{const c=CUSTOMK.find(x=>x.k===b.dataset.ren);const n=prompt('Neuer Name',c.n);if(n&&n.trim()&&await saveKinds(CUSTOMK.map(x=>x===c?{...x,n:n.trim()}:x)))draw()};
+    for(const b of document.querySelectorAll('[data-del]'))b.onclick=async()=>{const k=b.dataset.del;if(used(k)){toast(`Noch ${used(k)} Orte haben diesen Typ. Bitte zuerst ändern.`);return}
+      if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Wirklich?';return}if(await saveKinds(CUSTOMK.filter(x=>x.k!==k)))draw()}};
+  openDlg('',null);draw()}
 async function loadHist(){const {data}=await sb.from('hist').select('*').order('d');if(data){HIST=data.map(x=>({...x,total:+x.total}));histReady=true;updHeader()}}
 async function loadMembers(){const {data}=await sb.from('members').select('*').order('email');MEMBERS=data||[]}
 async function start(){
@@ -376,11 +420,12 @@ async function start(){
   const tm=setTimeout(()=>{if(!locsReady)toast('Die Sammlung ist gerade nicht erreichbar')},10000);
   const {data,error}=await sb.from('locs').select('*');clearTimeout(tm);
   if(error){toast('Datenbank-Fehler: '+error.message);return}
+  await loadSettings();
   LOCS=new Map(data.map(x=>[x.id,x]));locsReady=true;render();updHeader();loadHist();snapHist();
   sb.channel('live').on('postgres_changes',{event:'*',schema:'public',table:'locs'},p=>{
     if(p.eventType==='DELETE')LOCS.delete(p.old.id);else{if(timers.has(p.new.id))return;LOCS.set(p.new.id,p.new)}
     const h=route();if(h.startsWith('ort-')&&curLoc===h.slice(4))drawLoc(false);else rerender();updHeader();snapHist();
-  }).on('postgres_changes',{event:'*',schema:'public',table:'hist'},()=>loadHist()).subscribe();
+  }).on('postgres_changes',{event:'*',schema:'public',table:'hist'},()=>loadHist()).on('postgres_changes',{event:'*',schema:'public',table:'settings'},()=>loadSettings().then(()=>rerender())).subscribe();
 }
 function vSetup(v){v.innerHTML='<div class="note">Die App ist noch nicht mit einer Datenbank verbunden. Trage in <code>config.js</code> die Supabase-URL und den anon-Schlüssel ein (siehe README).</div>'}
 function vLogin(v){
