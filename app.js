@@ -107,7 +107,7 @@ function updHeader(){
   if(!CARDS.size||!locsReady)return;
   const t=totals();$('#tot').textContent=eur(t.v);fitBig();
   const prev=HIST.filter(h=>h.d<today()).slice(-1)[0];
-  let s=`<b>${t.n.toLocaleString('de-DE')}</b> Karten in <b>${LOCS.size}</b> Orten`;
+  let s=`<b>${t.n.toLocaleString('de-DE')}</b> Karten in <b>${LOCS.size}</b> Listen`;
   if(prev){const d=t.v-prev.total;s+=` · <span class="${d>=0?'up':'dn'}">${d>=0?'+':''}${esc(eur(d))}</span> seit ${esc(fmtD(prev.d))}`}
   s+=`<br>Preise: Cardmarket, Stand ${esc(fmtD(pricesUpd||printsV||cardsV))}`;
   $('#totsub').innerHTML=s;drawChart();
@@ -170,10 +170,10 @@ function vUebersicht(v){
   const top=H.slice().sort((a,b)=>b.v-a.v).slice(0,10);
   const tl=[...LOCS.keys()].map(id=>[id,locVal(id)]).sort((a,b)=>b[1]-a[1]).slice(0,8);
   const mx=Math.max(...Object.values(t.kinds),1);
-  v.innerHTML=`  ${LOCS.size?'':`<div class="note">Noch keine Decks angelegt. Starte unter <a href="#orte">Decks &amp; Orte</a> mit deinem ersten Deck, deinem Staple Binder oder der Kiste und füge Karten einzeln oder als Liste ein.</div>`}
-  <div class="kpis"><div class="kpi"><span>Gesamtwert</span><b class="eur">${esc(eur(t.v))}</b></div><div class="kpi"><span>Karten</span><b>${t.n.toLocaleString('de-DE')}</b></div><div class="kpi"><span>Verschiedene Karten</span><b>${H.length.toLocaleString('de-DE')}</b></div><div class="kpi"><span>Decks / Orte</span><b>${LOCS.size}</b></div></div>
-  <div class="grid2"><section><h2>Wert nach Ort-Typ</h2>${Object.entries(KINDS).map(([k,n])=>`<div class="bar"><span>${n}</span><i style="width:${Math.max(.5,t.kinds[k]/mx*100).toFixed(1)}%;background:var(--k-${k})"></i><span class="num eur">${esc(eur(t.kinds[k]))}</span></div>`).join('')}
-  <h2 style="margin-top:28px">Wertvollste Decks &amp; Orte</h2><table><tbody>${tl.map(([id,val])=>`<tr class="click" data-go="ort-${esc(id)}"><td><span class="cn"><i class="fr" style="background:${esc(locCol(id))}"></i>${esc(LOCS.get(id).name)}</span></td><td class="num eur">${esc(eur(val))}</td></tr>`).join('')||'<tr><td class="mut">Noch leer</td></tr>'}</tbody></table></section>
+  v.innerHTML=`  ${LOCS.size?'':`<div class="note">Noch keine Decks angelegt. Starte unter <a href="#orte">Decks &amp; Sammlung</a> mit deinem ersten Deck, deinem Staple Binder oder der Kiste und füge Karten einzeln oder als Liste ein.</div>`}
+  <div class="kpis"><div class="kpi"><span>Gesamtwert</span><b class="eur">${esc(eur(t.v))}</b></div><div class="kpi"><span>Karten</span><b>${t.n.toLocaleString('de-DE')}</b></div><div class="kpi"><span>Verschiedene Karten</span><b>${H.length.toLocaleString('de-DE')}</b></div><div class="kpi"><span>Listen</span><b>${LOCS.size}</b></div></div>
+  <div class="grid2"><section><h2>Wert nach Typ</h2>${Object.entries(KINDS).map(([k,n])=>`<div class="bar"><span>${n}</span><i style="width:${Math.max(.5,t.kinds[k]/mx*100).toFixed(1)}%;background:var(--k-${k})"></i><span class="num eur">${esc(eur(t.kinds[k]))}</span></div>`).join('')}
+  <h2 style="margin-top:28px">Wertvollste Listen</h2><table><tbody>${tl.map(([id,val])=>`<tr class="click" data-go="ort-${esc(id)}"><td><span class="cn"><i class="fr" style="background:${esc(locCol(id))}"></i>${esc(LOCS.get(id).name)}</span></td><td class="num eur">${esc(eur(val))}</td></tr>`).join('')||'<tr><td class="mut">Noch leer</td></tr>'}</tbody></table></section>
   <section><h2>Wertvollste Karten</h2><table class="stack"><thead><tr><th>Karte</th><th class="num">Anz.</th><th class="num">Stück</th><th class="num">Summe</th></tr></thead><tbody>${top.map(h=>`<tr class="click" data-find="${esc(cname(h.e))}"><td>${cellName(h.e)}</td><td class="num">${h.q}</td><td class="num">${esc(eur(unit(h.e)))}</td><td class="num eur">${esc(eur(h.v))}</td></tr>`).join('')||'<tr><td class="mut">Noch leer</td></tr>'}</tbody></table></section></div>`;
 }
 function lcSel(e){return `<div class="lc"><button type="button" class="lcb" data-pk="lg" aria-label="Sprache wählen" title="Sprache">${e.lg?flag(e.lg):'<span class="mut">Sprache</span>'}</button><button type="button" class="lcb" data-pk="c" aria-label="Zustand wählen" title="Zustand">${condB(e.c)}</button></div>`}
@@ -214,7 +214,7 @@ let oF={q:'',k:'',s:'name',f:'',c:false,g:true};
 function deckCnt(id){const c={MD:0,ED:0,SD:0,X:0};for(const e of locCards(id)){const q=+e.q||0,g=grpOf(e);if(g==='D')c.SD+=q;else if(/^[mST]$/.test(g))c.MD+=q;else if(/^[fsxl]$/.test(g))c.ED+=q;else c.X+=q}return c}
 function cntLabel(id,l){if(l.kind!=='deck')return `${locCount(id)} Karten`;const c=deckCnt(id),p=[];for(const k of ['MD','ED','SD'])if(c[k])p.push(`<span><b>${k}</b> ${c[k]}</span>`);return p.length?`<span class="dstk">${p.join('')}</span>`:'leer'}
 function vOrte(v){
-  v.innerHTML=`<div class="row" style="margin-bottom:16px"><h2 style="margin:0">Decks &amp; Orte</h2><span class="sp"></span><label class="btn rw" style="display:inline-flex;align-items:center;cursor:pointer">Excel-Import<input type="file" id="ximp" accept=".xlsx,.csv,.txt,.ydk" multiple style="display:none"></label><button class="rw" id="adjb">Zustand &amp; Sprache</button><button class="rw" id="kinds">Typen</button><button class="pri rw" id="newloc">Neu anlegen</button></div>
+  v.innerHTML=`<div class="row" style="margin-bottom:16px"><h2 style="margin:0">Decks &amp; Sammlung</h2><span class="sp"></span><label class="btn rw" style="display:inline-flex;align-items:center;cursor:pointer">Excel-Import<input type="file" id="ximp" accept=".xlsx,.csv,.txt,.ydk" multiple style="display:none"></label><button class="rw" id="adjb">Zustand &amp; Sprache</button><button class="rw" id="kinds">Typen</button><button class="pri rw" id="newloc">Neu anlegen</button></div>
   <div class="row" style="margin-bottom:16px"><input id="oq" placeholder="Suchen…" style="flex:2 1 200px" value="${esc(oF.q)}"><select id="ok" style="flex:1 1 140px"><option value="">Alle Typen</option>${Object.entries(KINDS).map(([k,n])=>`<option value="${k}"${oF.k===k?' selected':''}>${n}</option>`).join('')}</select><select id="of" style="flex:1 1 140px">${[['','Alle'],['full','Mit Karten'],['empty','Leer'],['nover','Mit Karten ohne Version']].map(([k,n])=>`<option value="${k}"${oF.f===k?' selected':''}>${n}</option>`).join('')}</select><select id="os" style="flex:1 1 140px">${[['name','Name A–Z'],['name-','Name Z–A'],['val','Wert absteigend'],['val-','Wert aufsteigend'],['cnt','Meiste Karten'],['cnt-','Wenigste Karten'],['upd','Zuletzt geändert'],['kind','Nach Typ']].map(([k,n])=>`<option value="${k}"${oF.s===k?' selected':''}>${n}</option>`).join('')}</select><label class="row" style="gap:6px;flex:0 0 auto;font-size:15px"><input type="checkbox" id="oc" style="width:auto;min-height:auto"${oF.c?' checked':''}> auch Karten durchsuchen</label><label class="row" style="gap:6px;flex:0 0 auto;font-size:15px"><input type="checkbox" id="og" style="width:auto;min-height:auto"${oF.g?' checked':''}> nach Typ gruppieren</label></div><div id="locs"></div>`;
   const draw=()=>{const q=norm(oF.q);
     const hasCard=l=>(l.cards||[]).some(e=>{const c=e.id&&card(e.id);return norm(cname(e)).includes(q)||(c?.de&&norm(c.de).includes(q))});
@@ -333,9 +333,9 @@ let curLoc=null,lF={q:'',s:'name',nv:false,g:true};
 const GRPS=[['main','Main Deck','m','Monster'],['main','Main Deck','S','Zauber'],['main','Main Deck','T','Fallen'],['extra','Extra Deck','f','Fusion'],['extra','Extra Deck','s','Synchro'],['extra','Extra Deck','x','XYZ'],['extra','Extra Deck','l','Link'],['side','Side Deck','D','Side Deck'],['rest','Produkte & Zubehör','P','Produkte'],['rest','Produkte & Zubehör','Z','Zubehör'],['rest2','Sonstiges','o','Sonstiges']];
 const grpOf=e=>{if(e.sd)return 'D';if(e.pr)return 'P';if(e.z)return 'Z';const f=(e.id&&card(e.id)?.f)||'';if(f==='S'||f==='T')return f;if(f==='l')return 'l';if(/^[fsx]/.test(f))return f[0];if(/^[ner]/.test(f))return 'm';return 'o'};
 function vOrt(v,id){
-  const l=LOCS.get(id);if(!l){v.innerHTML='<p>Diesen Ort gibt es nicht (mehr). <a href="#orte">Zurück</a></p>';return}
+  const l=LOCS.get(id);if(!l){v.innerHTML='<p>Diese Liste gibt es nicht (mehr). <a href="#orte">Zurück</a></p>';return}
   if(curLoc!==id){lF.sd=false;lF.g=true}if(curLoc!==id||!lF.s)lF.s=l.kind==='deck'?'qn':'name';curLoc=id;setTimeout(drawChart);
-  v.innerHTML=`<p><a href="#orte">← Alle Decks &amp; Orte</a></p>
+  v.innerHTML=`<p><a href="#orte">← Decks &amp; Sammlung</a></p>
   <div class="row" style="margin-bottom:6px"><i class="fr" style="height:34px;background:${esc(locCol(id,l))}"></i><h2 style="margin:0">${esc(l.name)}</h2><span class="tag" style="--k:${esc(locCol(id,l))}">${esc(KINDS[l.kind]||'')}</span><span class="sp"></span><button class="ghost rw" id="artb">Hintergrund</button><button class="ghost rw" id="edl">Bearbeiten</button></div>
   ${l.note?`<p class="mut" style="margin:0 0 6px">${esc(l.note)}</p>`:''}
   <div id="pres" class="pres"></div><p style="margin:0 0 18px"><span id="lsum"></span></p>
@@ -421,7 +421,7 @@ document.addEventListener('click',e=>{
 });
 function moveDlg(from,i){
   const e=locCards(from)[i];if(!e)return;const others=[...LOCS.entries()].filter(([id])=>id!==from).sort((a,b)=>a[1].name.localeCompare(b[1].name,'de'));
-  if(!others.length){toast('Lege zuerst einen zweiten Ort an');return}
+  if(!others.length){toast('Lege zuerst eine zweite Liste an');return}
   openDlg(`<h2>${esc(cname(e))} verschieben</h2><label>Anzahl<input name="q" type="number" min="1" max="${esc(e.q)}" value="${esc(e.q)}"></label>
   <label>Nach<select name="to">${others.map(([id,l])=>`<option value="${esc(id)}">${esc(l.name)} (${esc(KINDS[l.kind]||'')})</option>`).join('')}</select></label>
   <div class="row"><span class="sp"></span><button value="x" formnovalidate>Abbrechen</button><button class="pri" value="ok">Verschieben</button></div>`,f=>{
@@ -506,11 +506,11 @@ function vSuche(v){
 }
 function vHilfe(v){
   v.innerHTML=`<h2>So funktioniert es</h2><div style="max-width:70ch">
-  <p><b>Orte</b> sind deine Decks, dein Staple Binder, die Kiste oder alles andere, wo Karten liegen. Jede Karte steht in genau einem Ort; mit „Verschieben“ wanderst du Karten z. B. vom Binder ins Deck.</p>
+  <p><b>Listen</b> sind deine Decks, dein Staple Binder, die Kiste oder alles andere, wo Karten liegen. Jede Karte steht in genau einer Liste; mit „Verschieben“ wanderst du Karten z. B. vom Binder ins Deck.</p>
   <p><b>Karten eintragen:</b> einzeln über die Suche (deutsche und englische Namen) oder per „Liste einfügen“ (eine Karte pro Zeile oder .ydk-Inhalt).</p>
   <p><b>Versionen und Preise:</b> Pro Zeile wählst du Set-Code und Rarität. Der Preis ist dann der Cardmarket-Preistrend genau dieses Drucks (aus Cardmarkets täglicher Preisliste). Ohne Auswahl gilt die günstigste Version der Karte (über YGOPRODeck). Cardmarket unterscheidet nicht zwischen 1. Auflage und Unlimitiert, und wo ein Set eine Karte in mehreren Raritäten hat, ist die Zuordnung geschätzt (mit „≈“ markiert). Ein eigener Preis hat immer Vorrang. Der Wert wird automatisch aus Liste × Preis berechnet, ohne Inventur.</p>
   <p><b>Raritäten:</b> ${['Common','Rare','Super Rare','Ultra Rare','Secret Rare','Ultimate Rare','Ghost Rare','Gold Rare','Platinum Secret Rare','Prismatic Secret Rare','Quarter Century Secret Rare','Starlight Rare',"Collector's Rare",'Starfoil Rare','Shatterfoil Rare','Mosaic Rare'].map(x=>`<span style="white-space:nowrap;margin-right:10px">${rarBadge(x)}${x}</span>`).join(' ')}</p>
-  <p><b>Zustand &amp; Sprache:</b> In der Deckliste kannst du pro Zeile Sprache und Zustand wählen. Unter „Decks &amp; Orte → Zustand &amp; Sprache“ legst du fest, wie viel Prozent das vom Cardmarket-Preis abweicht. Cardmarket liefert kostenlos keine Preise pro Sprache/Zustand, deshalb ist das eine Schätzung.</p>
+  <p><b>Zustand &amp; Sprache:</b> In der Deckliste kannst du pro Zeile Sprache und Zustand wählen. Unter „Decks &amp; Sammlung → Zustand &amp; Sprache“ legst du fest, wie viel Prozent das vom Cardmarket-Preis abweicht. Cardmarket liefert kostenlos keine Preise pro Sprache/Zustand, deshalb ist das eine Schätzung.</p>
   <p><b>Wertverlauf:</b> Einmal pro Tag, an dem jemand die Seite öffnet, wird der Gesamtwert gespeichert und oben als Kurve gezeigt. In einem Deck zeigt die Kurve nur den Wert dieses Decks (ab dem 11.12.2026 aufgezeichnet).</p>
   <p><b>Mitglieder:</b> Wer die App nutzen soll, wird vom Besitzer unter „Mitglieder“ mit seiner E-Mail-Adresse freigeschaltet, als <i>Bearbeiter</i> oder <i>Leser</i>. Beim ersten Besuch erstellt jede Person mit dieser Adresse ein Konto mit eigenem Passwort.</p>
   <p><b>Als App installieren:</b> Am Handy im Browser-Menü „Zum Startbildschirm hinzufügen“ wählen, am PC im Chrome/Edge-Adressfeld auf das Installieren-Symbol klicken.</p>
@@ -579,8 +579,8 @@ function kindsDlg(){
   const used=k=>[...LOCS.values()].filter(l=>l.kind===k).length;
   const draw=()=>{$('#dlgf').innerHTML=`<h2>Typen</h2>
   ${SETTINGS_OK===false?'<div class="note">Für eigene Typen muss einmal die Datei <b>supabase/erweiterung.sql</b> im Supabase SQL-Editor ausgeführt werden.</div>':''}
-  <p class="mut" style="margin:0;font-size:14px">Mit den Pfeilen legst du die Reihenfolge fest. So werden die Typen in „Decks &amp; Orte“ angezeigt.</p>
-  <table><tbody>${Object.entries(KINDS).map(([k,n],ix,arr)=>{const c=CUSTOMK.find(x=>x.k===k);return `<tr><td style="white-space:nowrap;width:1%"><button type="button" class="ghost sm" data-mv="${k}" data-d="-1" aria-label="Nach oben"${ix?'':' disabled'}>↑</button><button type="button" class="ghost sm" data-mv="${k}" data-d="1" aria-label="Nach unten"${ix<arr.length-1?'':' disabled'}>↓</button></td><td><span class="cn"><i class="fr" style="background:var(--k-${k})"></i>${esc(n)}</span></td><td class="mut num">${used(k)} Orte</td><td class="num">${c?`<button type="button" class="ghost sm" data-ren="${k}">Umbenennen</button><button type="button" class="ghost sm" data-del="${k}" style="color:var(--bad)">Löschen</button>`:'<span class="mut" style="font-size:13px">fest</span>'}</td></tr>`}).join('')}</tbody></table>
+  <p class="mut" style="margin:0;font-size:14px">Mit den Pfeilen legst du die Reihenfolge fest. So werden die Typen in „Decks &amp; Sammlung“ angezeigt.</p>
+  <table><tbody>${Object.entries(KINDS).map(([k,n],ix,arr)=>{const c=CUSTOMK.find(x=>x.k===k);return `<tr><td style="white-space:nowrap;width:1%"><button type="button" class="ghost sm" data-mv="${k}" data-d="-1" aria-label="Nach oben"${ix?'':' disabled'}>↑</button><button type="button" class="ghost sm" data-mv="${k}" data-d="1" aria-label="Nach unten"${ix<arr.length-1?'':' disabled'}>↓</button></td><td><span class="cn"><i class="fr" style="background:var(--k-${k})"></i>${esc(n)}</span></td><td class="mut num">${used(k)} Listen</td><td class="num">${c?`<button type="button" class="ghost sm" data-ren="${k}">Umbenennen</button><button type="button" class="ghost sm" data-del="${k}" style="color:var(--bad)">Löschen</button>`:'<span class="mut" style="font-size:13px">fest</span>'}</td></tr>`}).join('')}</tbody></table>
   <h3>Neuer Typ</h3>
   <div class="row"><input id="kn" maxlength="30" placeholder="z. B. Sammelmappe, Verkauf, Tauschordner" style="flex:1 1 220px"><button type="button" class="pri" id="kadd">Hinzufügen</button></div>
   <div class="pal" id="kpal">${PAL.map((c,i)=>`<button type="button" aria-label="${c}" data-c="${c}" style="--c:${c}" class="${i===9?'on':''}"></button>`).join('')}</div>
@@ -594,7 +594,7 @@ function kindsDlg(){
       KORDER=ks;localStorage.setItem('ygo-korder',JSON.stringify(ks));setKinds(CUSTOMK);draw();rerender();
       if(SETTINGS_OK!==false){const {error}=await sb.from('settings').upsert({key:'korder',value:ks,upd:Date.now()});if(error)toast('Reihenfolge nur auf diesem Gerät gespeichert')}};
     for(const b of document.querySelectorAll('[data-ren]'))b.onclick=async()=>{const c=CUSTOMK.find(x=>x.k===b.dataset.ren);const n=prompt('Neuer Name',c.n);if(n&&n.trim()&&await saveKinds(CUSTOMK.map(x=>x===c?{...x,n:n.trim()}:x)))draw()};
-    for(const b of document.querySelectorAll('[data-del]'))b.onclick=async()=>{const k=b.dataset.del;if(used(k)){toast(`Noch ${used(k)} Orte haben diesen Typ. Bitte zuerst ändern.`);return}
+    for(const b of document.querySelectorAll('[data-del]'))b.onclick=async()=>{const k=b.dataset.del;if(used(k)){toast(`Noch ${used(k)} Listen haben diesen Typ. Bitte zuerst ändern.`);return}
       if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Wirklich?';return}if(await saveKinds(CUSTOMK.filter(x=>x.k!==k)))draw()}};
   openDlg('',null);draw()}
 async function loadHist(){const {data}=await sb.from('hist').select('*').order('d');if(data){HIST=data.map(x=>({...x,total:+x.total}));histReady=true;updHeader()}}
