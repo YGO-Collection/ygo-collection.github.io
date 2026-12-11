@@ -353,7 +353,9 @@ function vOrt(v,id){
   <div id="ltab"></div>`;
   $('#lq').oninput=e=>{lF.q=e.target.value;drawLoc(true);$('#lq').focus()};$('#lso').onchange=e=>{lF.s=e.target.value;drawLoc(true)};$('#lnv').onchange=e=>{lF.nv=e.target.checked;drawLoc(true)};{const sd=$('#lsd');if(sd)sd.onchange=e=>{lF.sd=e.target.checked;toast(lF.sd?'Neue Karten kommen ins Side Deck':'Neue Karten kommen ins Main/Extra Deck')}}
   $('#edl').onclick=()=>locDialog(id);$('#artb').onclick=()=>artDlg(id);drawPresence();$('#imp').onclick=()=>importDlg(id);$('#exp').onclick=()=>exportLoc(id);
-  autocomplete($('#add'),$('#acl'),c=>{const n=c.kind==='p'?{id:0,pr:c.p[0],n:c.p[1]}:c.kind==='z'?{id:0,n:c.n,z:1}:{id:c.id,...(c.art?{art:c.art}:{}),...(lF.sd&&isDeck(id)?{sd:1}:{})};editCards(id,cs=>{const e=cs.find(x=>sameV(x,n));if(e)e.q=(+e.q||0)+1;else cs.push({...n,q:1})});drawLoc(true)},true);
+  autocomplete($('#add'),$('#acl'),c=>{const n=c.kind==='p'?{id:0,pr:c.p[0],n:c.p[1]}:c.kind==='z'?{id:0,n:c.n,z:1}:{id:c.id,...(c.art?{art:c.art}:{}),...(lF.sd&&isDeck(id)?{sd:1}:{})};const one=()=>{let q=0;editCards(id,cs=>{const e=cs.find(x=>sameV(x,n));if(e)e.q=(+e.q||0)+1;else cs.push({...n,q:1})});drawLoc(true);q=+(locCards(id).find(x=>sameV(x,n))?.q||0);return q};
+    const q=one();againPop(cname(n),q,()=>one())},true);
+  $('#add').addEventListener('input',()=>againPop());
   drawLoc(true);
 }
 function grouped(order){const out=[];let sec='';
@@ -498,6 +500,14 @@ function exportLoc(id){const l=LOCS.get(id),{main,extra,side,skip}=deckParts(id)
   $('#xydk').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([ydk],{type:'text/plain'}));a.download=(l.name.replace(/[\\/:*?"<>|]+/g,'_').trim()||'deck')+'.ydk';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);toast('.ydk-Datei gespeichert')};
   $('#xydke').onclick=()=>copy(ydke,'YDKe-Code kopiert');$('#xpdf').onclick=()=>priceExport(id,'pdf');$('#xxls').onclick=()=>priceExport(id,'xlsx');$('#xtxt').onclick=()=>copy(txt,'Liste kopiert')}
 const withArts=L=>L.flatMap(c=>{const A=artsOf(c.id);return A.length>1?[c,...A.slice(1).map((a,k)=>({...c,art:a,alt:k+1,altn:A.length}))]:[c]});
+function againPop(name,q,more){let el=$('#again');clearTimeout(againPop.t);if(!name){el?.remove();return}
+  if(!el){el=document.createElement('div');el.id='again';el.className='again';document.body.append(el)}
+  const place=()=>{const r=$('#add')?.getBoundingClientRect();if(!r){el.remove();return}el.style.left=(r.left+scrollX)+'px';el.style.top=(r.bottom+scrollY+6)+'px'};
+  const draw=q=>{el.innerHTML=`<span>„${esc(name)}“ · jetzt <b>${q}×</b> in der Liste</span><button type="button" class="pri">+1 weitere Kopie</button>`;
+    el.querySelector('button').onmousedown=e=>{e.preventDefault()};el.querySelector('button').onclick=()=>{const n=more();draw(n);arm()}};
+  const arm=()=>{clearTimeout(againPop.t);againPop.t=setTimeout(()=>el.remove(),5000)};
+  draw(q);place();arm()}
+window.addEventListener('hashchange',()=>againPop());
 function autocomplete(inp,ul,pick,xtra){
   let res=[],sel=0;const show=()=>{ul.classList.toggle('hide',!res.length);ul.innerHTML=res.map((c,i)=>c.kind==='p'?`<li data-i="${i}" class="${i===sel?'on':''}"><span class="pico">📦</span><span>${esc(c.p[1])}<small class="mut" style="display:block;font-size:13px">Produkt · ${esc(c.p[2])}</small></span><span class="num eur">${c.p[3]!=null?esc(eur(c.p[3])):'kein Preis'}</span></li>`:c.kind==='z'?`<li data-i="${i}" class="${i===sel?'on':''}"><span class="pico">＋</span><span>„${esc(c.n)}“ als Zubehör hinzufügen<small class="mut" style="display:block;font-size:13px">z. B. Playmat, Sleeves, Deckbox, Münzen, Würfel – Preis trägst du selbst ein</small></span></li>`:`<li data-i="${i}" class="${i===sel?'on':''}${c.alt?' altr':''}">${thumbImg(c.art||c.id)}<i class="fr fr-${esc(c.f)}"></i><span>${esc(c.en)}${c.alt?`<small class="mut" style="display:block;font-size:13px">Alternatives Artwork${c.alt>1||c.altn>2?' '+c.alt:''}</small>`:c.de?`<small class="mut" style="display:block;font-size:13px">${esc(c.de)}</small>`:''}</span><span class="num eur">${esc(eur(mkt(c.id)))}</span></li>`).join('')};
   inp.oninput=()=>{res=withArts(search(inp.value));if(xtra){const v=inp.value.trim();res=[...res,...psearch(v).map(p=>({kind:'p',p}))];if(v.length>=2)res.push({kind:'z',n:v})}sel=0;show()};

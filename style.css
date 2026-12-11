@@ -214,3 +214,5 @@ details summary{cursor:pointer;color:var(--mut);padding:6px 0}
 #sres{max-height:calc(100dvh - 230px);min-height:260px;overflow:auto;overscroll-behavior:contain}
 .ac li.altr{padding-left:22px}
 #sres thead th{position:sticky;top:0;z-index:1;background:var(--bg)}
+.again{position:absolute;z-index:30;display:flex;align-items:center;gap:10px;padding:8px 10px;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px #0004;font-size:14px;max-width:min(520px,92vw);animation:agin .15s ease-out}.again button{padding:6px 10px;font-size:14px;white-space:nowrap}
+@keyframes agin{from{opacity:0;transform:translateY(-4px)}}
