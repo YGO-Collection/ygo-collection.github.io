@@ -79,26 +79,6 @@ def price(pid):
     for k in ('trend', 'avg30', 'avg', 'low'):
         if g.get(k): return round(g[k], 2)
     return None
-# Artwork je Druck fuer Karten mit alternativen Artworks (YGOPRODeck cardsetsinfo liefert die Bild-ID des Drucks).
-# Bekannte Zuordnungen kommen aus der letzten Veroeffentlichung, abgefragt werden nur neue Set-Codes.
-arts = {}
-try:
-    with urllib.request.urlopen(urllib.request.Request('https://ygo-collection.github.io/data/arts.json', headers=UA), timeout=60) as r:
-        arts = json.load(r).get('a', {})
-except Exception as e: print('arts.json nicht geladen:', e, file=sys.stderr)
-imgs = {c['id']: {im['id'] for im in c.get('card_images', [])} for c in en if len(c.get('card_images', [])) > 1}
-todo = sorted({s['set_code'] for c in en if c['id'] in imgs for s in c.get('card_sets') or []} - set(arts))
-t0 = time.time()
-for code in todo[:3000]:
-    if time.time() - t0 > 900: break
-    try:
-        with urllib.request.urlopen(urllib.request.Request('https://db.ygoprodeck.com/api/v7/cardsetsinfo.php?setcode=' + urllib.parse.quote(code), headers=UA), timeout=30) as r:
-            arts[code] = int(json.load(r).get('id') or 0)
-    except urllib.error.HTTPError as e:
-        if e.code in (400, 404): arts[code] = 0
-    except Exception: pass
-    time.sleep(.08)
-print(f'Artworks: {len(todo)} neu abgefragt, {len(arts)} bekannt', file=sys.stderr)
 setnames, sidx, out = [], {}, {}
 for c in en:
     by = collections.defaultdict(list)
@@ -123,16 +103,12 @@ for c in en:
             key = (s['set_code'], s['set_rarity'])
             if key in seen: continue
             seen.add(key)
-            row = [s['set_code'], s['set_rarity'], sidx[sn], pid, price(pid) if pid else None, ex]
-            a = arts.get(s['set_code'])
-            if c['id'] in imgs and a in imgs[c['id']] and a != c['id']: row.append(a)  # abweichendes Artwork
-            rows.append(row)
+            rows.append([s['set_code'], s['set_rarity'], sidx[sn], pid, price(pid) if pid else None, ex])
     if rows: out[c['id']] = rows
 os.makedirs(OUT, exist_ok=True)
 stand = pgj.get('createdAt', '')[:10]
 json.dump({'v': stand, 'cards': cards, 'alt': alt}, open(os.path.join(OUT, 'cards.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
 json.dump({'v': stand, 'sets': setnames, 'p': out}, open(os.path.join(OUT, 'prints.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
-json.dump({'v': stand, 'a': arts}, open(os.path.join(OUT, 'arts.json'), 'w'), separators=(',', ':'))
 # ---- products.json: versiegelte Produkte [idProduct, Name, Kategorie, Preistrend]
 CAT = {'Yugioh Booster':'Booster','Yugioh Display':'Display','Yugioh Structure Deck':'Structure Deck','Yugioh Special Edition':'Special Edition','Yugioh Promo Products':'Promo','Yugioh Starter Deck':'Starter Deck','Yugioh Collector Tins':'Tin','Yugioh Lot':'Lot','Yugioh Event Tickets':'Event-Ticket'}
 # Set zum Produkt (ueber die Cardmarket-Expansion); bei Booster/Display/Lot ist der Inhalt zufaellig

@@ -210,3 +210,7 @@ details summary{cursor:pointer;color:var(--mut);padding:6px 0}
 
 .artb{position:relative;padding:0;border:0;background:none;margin-right:10px;cursor:pointer;flex:none;display:inline-flex}.artb .thumb{margin:0}.artb b{position:absolute;right:-5px;bottom:-4px;font-size:10px;line-height:1;padding:2px 4px;border-radius:8px;background:var(--acc);color:var(--acc-ink);box-shadow:0 1px 2px #0006}
 .artsel{grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}.artsel .art img{aspect-ratio:59/86;object-fit:cover}
+.artstk{display:inline-flex;gap:3px;margin-right:10px;flex:none}.artstk .thumb{margin:0}
+#sres{max-height:calc(100dvh - 230px);min-height:260px;overflow:auto;overscroll-behavior:contain}
+.ac li.altr{padding-left:22px}
+#sres thead th{position:sticky;top:0;z-index:1;background:var(--bg)}

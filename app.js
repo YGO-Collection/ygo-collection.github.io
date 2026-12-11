@@ -6,6 +6,7 @@ const eurF=new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR'});
 const eur=v=>eurF.format(v||0);
 const KBASE={deck:'Deck',binder:'Binder',box:'Kiste'};let KINDS={...KBASE,other:'Sonstiges'},CUSTOMK=[],SETTINGS_OK=null;
 let KORDER=JSON.parse(localStorage.getItem('ygo-korder')||'[]');
+let ARTMAP=JSON.parse(localStorage.getItem('ygo-artmap')||'{}');
 const kidx=k=>{const i=KORDER.indexOf(k);return i<0?999+Object.keys(KINDS).indexOf(k):i};
 let KB=JSON.parse(localStorage.getItem('ygo-kbase')||'null')||{r:{},h:[]};
 function setKinds(list){CUSTOMK=Array.isArray(list)?list:[];const all={};for(const k in KBASE)if(!KB.h?.includes(k))all[k]=KB.r?.[k]||KBASE[k];for(const c of CUSTOMK)all[c.k]=c.n;if(!KB.h?.includes('other'))all.other=KB.r?.other||'Sonstiges';const ks=Object.keys(all),ix=k=>{const i=KORDER.indexOf(k);return i<0?999+ks.indexOf(k):i};KINDS={};for(const k of ks.sort((a,b)=>ix(a)-ix(b)))KINDS[k]=all[k];if(typeof applyUI==='function')applyUI()}
@@ -205,7 +206,7 @@ const RARS=[[/quarter century/,'QCSR','linear-gradient(135deg,#b8860b,#f7e7a6 45
 const rarInfo=ra=>{const l=String(ra||'').toLowerCase();return RARS.find(x=>x[0].test(l))};
 const rarBadge=ra=>{if(!ra)return '';const x=rarInfo(ra);return `<span class="rb" style="--rb:${x?x[2]:'var(--hover)'};--ri:${x?x[3]:'var(--ink)'}" title="${esc(ra)}">${esc(x?x[1]:ra)}</span>`};
 const rarAb=r=>String(r||'').split(/[\s-]+/).filter(Boolean).map(w=>w[0]).join('');
-function verOpts(id){const rs=prints(id);return [{i:'',t:`Günstigste Version · ${eur(mkt(id))}`,a:+id,k:'gunstigste billigste'},...rs.map((r,i)=>{const pr=r[3]&&PRICES['p'+r[3]]!=null?PRICES['p'+r[3]]:r[4];const ra=r[1],t=`${r[0]} · ${r[1]} · ${SETS[r[2]]||''} · ${pr!=null?(r[5]?'':'≈ ')+eur(pr):'kein Preis'}`;return {i:String(i),t,ra,a:r[6]||+id,k:norm(t+' '+rarAb(r[1])+' '+r[0].split('-')[0])}})]}
+function verOpts(id){const rs=prints(id);return [{i:'',t:`Günstigste Version · ${eur(mkt(id))}`,a:+(ALT[id]||id),k:'gunstigste billigste'},...rs.map((r,i)=>{const pr=r[3]&&PRICES['p'+r[3]]!=null?PRICES['p'+r[3]]:r[4];const ra=r[1],t=`${r[0]} · ${r[1]} · ${SETS[r[2]]||''} · ${pr!=null?(r[5]?'':'≈ ')+eur(pr):'kein Preis'}`;return {i:String(i),t,ra,a:codeArt(id,r[0])||+(ALT[id]||id),k:norm(t+' '+rarAb(r[1])+' '+r[0].split('-')[0])}})]}
 function verSel(e){const rs=prints(e.id);if(!rs.length)return '<span class="mut">Keine Set-Daten</span>';const o=verOpts(e.id);
   const cur=o.find(x=>x.i!==''&&rs[+x.i][0]===e.s&&rs[+x.i][1]===e.ra)||o[0];
   return `<div class="ac vac"><input class="ver" data-vs value="${esc(cur.t)}" title="${esc(cur.t)}" placeholder="Setname, Set-Kürzel oder Rarität…" autocomplete="off" aria-label="Version"><ul class="hide"></ul></div>`}
@@ -301,8 +302,10 @@ function mapDlg(id,i){const e=locCards(id)[i];if(!e||e.id)return;const c=fz().ca
 const thumbUrl=id=>`https://images.ygoprodeck.com/images/cards_small/${+id}.jpg`;
 let AINV=null,AINVsrc=null;
 const artsOf=id=>{if(AINVsrc!==ALT){AINV=new Map();for(const [a,m] of Object.entries(ALT)){const k=+m;if(!AINV.has(k))AINV.set(k,[k]);AINV.get(k).push(+a)}AINVsrc=ALT}const m=+(ALT[id]||id);return AINV.get(m)||[m]};
-const printArt=e=>{if(e.s){const r=prints(e.id).find(r=>r[0]===e.s&&(!e.ra||r[1]===e.ra));if(r&&r[6])return r[6]}return +e.id};
-const artId=e=>{if(!e.id)return 0;if(e.art)return +e.art;if(e.s){const r=prints(e.id).find(r=>r[0]===e.s&&(!e.ra||r[1]===e.ra));if(r&&r[6])return r[6]}return +e.id};
+const codeArt=(id,code)=>{const a=+ARTMAP[code];return a&&artsOf(id).includes(a)?a:0};
+const printArt=e=>codeArt(e.id,e.s)||+(ALT[e.id]||e.id);
+const artId=e=>!e.id?0:e.art&&artsOf(e.id).includes(+e.art)?+e.art:printArt(e);
+async function saveArtmap(){localStorage.setItem('ygo-artmap',JSON.stringify(ARTMAP));if(SETTINGS_OK!==false){const {error}=await sb.from('settings').upsert({key:'artmap',value:ARTMAP,upd:Date.now()});if(error)toast('Artwork nur auf diesem Gerät gespeichert')}}
 const thumbImg=(id,cls='thumb')=>`<img class="${cls}" src="${thumbUrl(id)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">`;
 const artUrl=id=>`https://images.ygoprodeck.com/images/cards_cropped/${+id}.jpg`;
 function setArt(id){let el=$('#artbg');const a=id&&ART[id];
@@ -350,7 +353,7 @@ function vOrt(v,id){
   <div id="ltab"></div>`;
   $('#lq').oninput=e=>{lF.q=e.target.value;drawLoc(true);$('#lq').focus()};$('#lso').onchange=e=>{lF.s=e.target.value;drawLoc(true)};$('#lnv').onchange=e=>{lF.nv=e.target.checked;drawLoc(true)};{const sd=$('#lsd');if(sd)sd.onchange=e=>{lF.sd=e.target.checked;toast(lF.sd?'Neue Karten kommen ins Side Deck':'Neue Karten kommen ins Main/Extra Deck')}}
   $('#edl').onclick=()=>locDialog(id);$('#artb').onclick=()=>artDlg(id);drawPresence();$('#imp').onclick=()=>importDlg(id);$('#exp').onclick=()=>exportLoc(id);
-  autocomplete($('#add'),$('#acl'),c=>{const n=c.kind==='p'?{id:0,pr:c.p[0],n:c.p[1]}:c.kind==='z'?{id:0,n:c.n,z:1}:{id:c.id,...(lF.sd&&isDeck(id)?{sd:1}:{})};editCards(id,cs=>{const e=cs.find(x=>sameV(x,n));if(e)e.q=(+e.q||0)+1;else cs.push({...n,q:1})});drawLoc(true)},true);
+  autocomplete($('#add'),$('#acl'),c=>{const n=c.kind==='p'?{id:0,pr:c.p[0],n:c.p[1]}:c.kind==='z'?{id:0,n:c.n,z:1}:{id:c.id,...(c.art?{art:c.art}:{}),...(lF.sd&&isDeck(id)?{sd:1}:{})};editCards(id,cs=>{const e=cs.find(x=>sameV(x,n));if(e)e.q=(+e.q||0)+1;else cs.push({...n,q:1})});drawLoc(true)},true);
   drawLoc(true);
 }
 function grouped(order){const out=[];let sec='';
@@ -426,11 +429,14 @@ document.addEventListener('click',e=>{
   if(b.dataset.a==='art'){artDlg(i);return}
   if(b.dataset.a==='rm')editCards(curLoc,cs=>cs.splice(i,1)),drawLoc(true);else if(b.dataset.a==='map')mapDlg(curLoc,i);else moveDlg(curLoc,i);
 });
-function artDlg(i){const x=locCards(curLoc)[i];if(!x?.id)return;const L=artsOf(x.id),auto=printArt(x),cur=artId(x);
-  openDlg(`<h2>Artwork wählen</h2><p class="mut" style="margin:0">${esc(cname(x))}${x.s?` · ${esc(x.s)}`:''}. Gibt es im Set mehrere Artworks, wählst du hier das richtige. „Laut Set“ ist das Artwork, das zum gewählten Druck gespeichert ist.</p>
-  <div class="arts artsel">${L.map(a=>`<button type="button" class="art${a===cur?' on':''}" data-art="${a}"><img src="${thumbUrl(a)}" alt="" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"><span>${a===auto?'Laut Set':'Artwork '+(L.indexOf(a)+1)}</span></button>`).join('')}</div>
+function artDlg(i){const x=locCards(curLoc)[i];if(!x?.id)return;const L=artsOf(x.id),cur=artId(x),code=x.s;
+  openDlg(`<h2>Artwork wählen</h2><p class="mut" style="margin:0">${esc(cname(x))}${code?` · ${esc(code)}`:''}</p>
+  <div class="arts artsel">${L.map((a,k)=>`<button type="button" class="art${a===cur?' on':''}" data-art="${a}"><img src="${thumbUrl(a)}" alt="" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"><span>${k?'Alternatives Artwork'+(L.length>2?' '+k:''):'Original'}</span></button>`).join('')}</div>
+  ${code?`<label class="row" style="gap:8px;font-size:15px"><input type="checkbox" id="artall" checked style="width:auto">Für alle Karten mit ${esc(code)} merken (gilt für alle Listen und Nutzer)</label><p class="mut" style="margin:0;font-size:13px">Ohne Haken gilt die Wahl nur für diese Zeile, z. B. wenn ein Set beide Artworks enthält.</p>`:''}
   <div class="row"><span class="sp"></span><button value="x" formnovalidate>Abbrechen</button></div>`,null);
-  for(const bb of document.querySelectorAll('#dlgf [data-art]'))bb.onclick=()=>{$('#dlg').close();const a=+bb.dataset.art;editCards(curLoc,cs=>{const c=cs[i];if(!c)return;if(a===printArt(c))delete c.art;else c.art=a});drawLoc(true)}}
+  for(const bb of document.querySelectorAll('#dlgf [data-art]'))bb.onclick=()=>{const a=+bb.dataset.art,all=code&&$('#artall')?.checked;$('#dlg').close();
+    if(all){if(a===+(ALT[x.id]||x.id))delete ARTMAP[code];else ARTMAP[code]=a;saveArtmap()}
+    editCards(curLoc,cs=>{const c=cs[i];if(!c)return;if(all||a===printArt(c))delete c.art;else c.art=a});drawLoc(true)}}
 function moveDlg(from,i){
   const e=locCards(from)[i];if(!e)return;const others=[...LOCS.entries()].filter(([id])=>id!==from).sort((a,b)=>a[1].name.localeCompare(b[1].name,'de'));
   if(!others.length){toast('Lege zuerst eine zweite Liste an');return}
@@ -491,9 +497,10 @@ function exportLoc(id){const l=LOCS.get(id),{main,extra,side,skip}=deckParts(id)
   <div class="row"><span class="sp"></span><button value="x" formnovalidate>Schließen</button></div>`,null);
   $('#xydk').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([ydk],{type:'text/plain'}));a.download=(l.name.replace(/[\\/:*?"<>|]+/g,'_').trim()||'deck')+'.ydk';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);toast('.ydk-Datei gespeichert')};
   $('#xydke').onclick=()=>copy(ydke,'YDKe-Code kopiert');$('#xpdf').onclick=()=>priceExport(id,'pdf');$('#xxls').onclick=()=>priceExport(id,'xlsx');$('#xtxt').onclick=()=>copy(txt,'Liste kopiert')}
+const withArts=L=>L.flatMap(c=>{const A=artsOf(c.id);return A.length>1?[c,...A.slice(1).map((a,k)=>({...c,art:a,alt:k+1,altn:A.length}))]:[c]});
 function autocomplete(inp,ul,pick,xtra){
-  let res=[],sel=0;const show=()=>{ul.classList.toggle('hide',!res.length);ul.innerHTML=res.map((c,i)=>c.kind==='p'?`<li data-i="${i}" class="${i===sel?'on':''}"><span class="pico">📦</span><span>${esc(c.p[1])}<small class="mut" style="display:block;font-size:13px">Produkt · ${esc(c.p[2])}</small></span><span class="num eur">${c.p[3]!=null?esc(eur(c.p[3])):'kein Preis'}</span></li>`:c.kind==='z'?`<li data-i="${i}" class="${i===sel?'on':''}"><span class="pico">＋</span><span>„${esc(c.n)}“ als Zubehör hinzufügen<small class="mut" style="display:block;font-size:13px">z. B. Playmat, Sleeves, Deckbox, Münzen, Würfel – Preis trägst du selbst ein</small></span></li>`:`<li data-i="${i}" class="${i===sel?'on':''}"><img class="thumb" src="${thumbUrl(c.id)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"><i class="fr fr-${esc(c.f)}"></i><span>${esc(c.en)}${c.de?`<small class="mut" style="display:block;font-size:13px">${esc(c.de)}</small>`:''}</span><span class="num eur">${esc(eur(mkt(c.id)))}</span></li>`).join('')};
-  inp.oninput=()=>{res=search(inp.value);if(xtra){const v=inp.value.trim();res=[...res,...psearch(v).map(p=>({kind:'p',p}))];if(v.length>=2)res.push({kind:'z',n:v})}sel=0;show()};
+  let res=[],sel=0;const show=()=>{ul.classList.toggle('hide',!res.length);ul.innerHTML=res.map((c,i)=>c.kind==='p'?`<li data-i="${i}" class="${i===sel?'on':''}"><span class="pico">📦</span><span>${esc(c.p[1])}<small class="mut" style="display:block;font-size:13px">Produkt · ${esc(c.p[2])}</small></span><span class="num eur">${c.p[3]!=null?esc(eur(c.p[3])):'kein Preis'}</span></li>`:c.kind==='z'?`<li data-i="${i}" class="${i===sel?'on':''}"><span class="pico">＋</span><span>„${esc(c.n)}“ als Zubehör hinzufügen<small class="mut" style="display:block;font-size:13px">z. B. Playmat, Sleeves, Deckbox, Münzen, Würfel – Preis trägst du selbst ein</small></span></li>`:`<li data-i="${i}" class="${i===sel?'on':''}${c.alt?' altr':''}">${thumbImg(c.art||c.id)}<i class="fr fr-${esc(c.f)}"></i><span>${esc(c.en)}${c.alt?`<small class="mut" style="display:block;font-size:13px">Alternatives Artwork${c.alt>1||c.altn>2?' '+c.alt:''}</small>`:c.de?`<small class="mut" style="display:block;font-size:13px">${esc(c.de)}</small>`:''}</span><span class="num eur">${esc(eur(mkt(c.id)))}</span></li>`).join('')};
+  inp.oninput=()=>{res=withArts(search(inp.value));if(xtra){const v=inp.value.trim();res=[...res,...psearch(v).map(p=>({kind:'p',p}))];if(v.length>=2)res.push({kind:'z',n:v})}sel=0;show()};
   inp.onkeydown=e=>{if(e.key==='ArrowDown'){sel=Math.min(sel+1,res.length-1);show();e.preventDefault()}else if(e.key==='ArrowUp'){sel=Math.max(sel-1,0);show();e.preventDefault()}else if(e.key==='Enter'&&res[sel]){e.preventDefault();pick(res[sel]);inp.value='';res=[];show()}else if(e.key==='Escape'){res=[];show()}};
   ul.onmousedown=e=>{const li=e.target.closest('li');if(li){e.preventDefault();pick(res[+li.dataset.i]);inp.value='';res=[];show();inp.focus()}};
   inp.onblur=()=>setTimeout(()=>{res=[];show()},150);
@@ -513,7 +520,7 @@ function vSuche(v){
       if(sR==='-'?!!h.e.ra:sR&&h.e.ra!==sR)return false;return !mn||h.v/h.q>=mn}).sort((a,b)=>(SS[sS]||SS.q)(a,b)||cname(a.e).localeCompare(cname(b.e),'de')||(a.e.ra||'~').localeCompare(b.e.ra||'~'));
     const not=q.length<2?[]:search(sQ).filter(c=>!H.some(h=>h.e.id===c.id)),notP=q.length<2?[]:psearch(sQ).filter(p=>!H.some(h=>+h.e.pr===p[0]));
     $('#sres').innerHTML=(H.length?`<table class="stack"><thead><tr><th>Karte</th><th>Rarität</th><th class="num">Gesamt</th><th>Liegt in</th><th class="num">Wert</th></tr></thead><tbody>${H.map(h=>`<tr><td><span class="cn">${h.e.id?thumbImg(artId(h.e)):''}${cellName({...h.e,s:'',ra:''})}</span></td><td data-l="Rarität">${h.e.ra?`<span class="rrow">${rarBadge(h.e.ra)}<span>${esc(h.e.ra)}<small class="mut" style="display:block">${esc(h.e.s||'')}</small></span></span>`:'<span class="mut">offen</span>'}</td><td class="num" data-l="Gesamt">${h.q}</td><td data-l="Liegt in">${h.locs.map(([lid,q])=>`<a href="#ort-${esc(lid)}">${esc(LOCS.get(lid)?.name)}</a> ×${q}`).join(', ')}</td><td class="num eur">${esc(eur(h.v))}</td></tr>`).join('')}</tbody></table>`:'<p class="mut">In der Sammlung nicht gefunden.</p>')+
-    (not.length||notP.length?`<h3 style="margin:24px 0 8px">Nicht in der Sammlung</h3><table><tbody>${not.map(c=>`<tr><td><span class="cn"><img class="thumb" src="${thumbUrl(c.id)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">${cellName({id:c.id})}</span></td><td class="num eur">${esc(eur(mkt(c.id)))}</td></tr>`).join('')}${notP.map(p=>`<tr><td><span class="cn"><span class="pico">📦</span><span>${esc(p[1])}<small>Produkt · ${esc(p[2])}</small></span></span></td><td class="num eur">${p[3]!=null?esc(eur(p[3])):'kein Preis'}</td></tr>`).join('')}</tbody></table>`:'')};
+    (not.length||notP.length?`<h3 style="margin:24px 0 8px">Nicht in der Sammlung</h3><table><tbody>${not.map(c=>`<tr><td><span class="cn">${artsOf(c.id).length>1?`<span class="artstk">${artsOf(c.id).map(a=>thumbImg(a)).join('')}</span>`:thumbImg(c.id)}${cellName({id:c.id})}</span></td><td class="num eur">${esc(eur(mkt(c.id)))}</td></tr>`).join('')}${notP.map(p=>`<tr><td><span class="cn"><span class="pico">📦</span><span>${esc(p[1])}<small>Produkt · ${esc(p[2])}</small></span></span></td><td class="num eur">${p[3]!=null?esc(eur(p[3])):'kein Preis'}</td></tr>`).join('')}</tbody></table>`:'')};
   draw();$('#sq').oninput=e=>{sQ=e.target.value;draw()};$('#ss').onchange=e=>{sS=e.target.value;draw()};$('#smin').oninput=e=>{sMin=e.target.value;draw()};$('#srar').onchange=e=>{sR=e.target.value;draw()};$('#sq').focus();
 }
 function vHilfe(v){
@@ -572,7 +579,7 @@ function accDlg(first){openDlg(`<h2>${first?'Wie möchtest du heißen?':'Konto'}
   async f=>{const {data,error}=await sb.auth.updateUser({data:{username:f.un.value.trim()}});if(error){toast('Fehler: '+error.message);return}if(data?.user)SESSION={...SESSION,user:data.user};setRole(ROLE);lastPres='';trackPres();toast('Benutzername gespeichert')});
   if(first)$('#dlgf').querySelector('button[value=x]').addEventListener('click',()=>localStorage.setItem('ygo-unskip','1'));
   if(!first){$('#pwc').onclick=()=>{$('#dlg').close();pwDlg()};$('#out').onclick=async()=>{await sb.auth.signOut();location.reload()}}}
-async function loadSettings(){const {data,error}=await sb.from('settings').select('*');SETTINGS_OK=!error;if(error)return;const ko=(data||[]).find(x=>x.key==='korder')?.value;if(Array.isArray(ko)){KORDER=ko;localStorage.setItem('ygo-korder',JSON.stringify(ko))}const kb=(data||[]).find(x=>x.key==='kbase')?.value;if(kb){KB=kb;localStorage.setItem('ygo-kbase',JSON.stringify(kb))}const k=(data||[]).find(x=>x.key==='kinds');setKinds(k?.value);ART=(data||[]).find(x=>x.key==='art')?.value||{};ALIAS=(data||[]).find(x=>x.key==='alias')?.value||{};FZ=null;const aj=(data||[]).find(x=>x.key==='adj')?.value;if(aj){ADJ=mergeAdj(aj);localStorage.setItem('ygo-adj',JSON.stringify(ADJ))}const h=route();setArt(h.startsWith('ort-')?h.slice(4):null)}
+async function loadSettings(){const {data,error}=await sb.from('settings').select('*');SETTINGS_OK=!error;if(error)return;const ko=(data||[]).find(x=>x.key==='korder')?.value;if(Array.isArray(ko)){KORDER=ko;localStorage.setItem('ygo-korder',JSON.stringify(ko))}const kb=(data||[]).find(x=>x.key==='kbase')?.value;if(kb){KB=kb;localStorage.setItem('ygo-kbase',JSON.stringify(kb))}const k=(data||[]).find(x=>x.key==='kinds');setKinds(k?.value);ART=(data||[]).find(x=>x.key==='art')?.value||{};ALIAS=(data||[]).find(x=>x.key==='alias')?.value||{};FZ=null;const am=(data||[]).find(x=>x.key==='artmap')?.value;if(am){ARTMAP=am;localStorage.setItem('ygo-artmap',JSON.stringify(am))}const aj=(data||[]).find(x=>x.key==='adj')?.value;if(aj){ADJ=mergeAdj(aj);localStorage.setItem('ygo-adj',JSON.stringify(ADJ))}const h=route();setArt(h.startsWith('ort-')?h.slice(4):null)}
 async function saveKinds(list){const {error}=await sb.from('settings').upsert({key:'kinds',value:list,upd:Date.now()});if(error){toast('Speichern fehlgeschlagen: '+error.message);return false}setKinds(list);rerender();return true}
 function adjDlg(){
   const row=(g,[k,n])=>`<tr><td><span class="cn">${g==='l'?flag(k):condB(k)}&nbsp; <span class="mut">${esc(n)}</span></span></td><td class="num"><input class="pr" type="number" step="1" min="-100" max="100" data-g="${g}" data-k="${k}" value="${ADJ[g]?.[k]??0}"${canWrite?'':' disabled'}> %</td></tr>`;
