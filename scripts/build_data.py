@@ -109,6 +109,17 @@ for c in en:
         for p in sorted(prods):
             if p not in used: rows.append([lst[0]['set_code'], 'Weitere Cardmarket-Version', sidx[sn], p, price(p), 1])
     if rows: out[c['id']] = rows
+# Weitere Versionen in normalen Booster-Sets sind fast immer die Sneak-Peek-Promo (SP1):
+# bis vor Chaos Origins Ultra Rare, ab Chaos Origins (2026-07-02) Secret Rare
+xcnt = collections.Counter(r[2] for rows in out.values() for r in rows if r[1] == 'Weitere Cardmarket-Version')
+NOSP = re.compile(r'pack|collection|promotion|deck|tin|bonanza|stampede|legend|championship|prize|rarity|anniversary|box|set|series|duelist|edition|mats|kit', re.I)
+spd = sdate.get('Chaos Origins') or '2026-07-02'
+for rows in out.values():
+    for r in rows:
+        if r[1] != 'Weitere Cardmarket-Version': continue
+        sn = setnames[r[2]]; d = sdate.get(sn, '')
+        if d >= '2023-01-01' and xcnt[r[2]] <= 6 and not NOSP.search(sn) and 'Sneak Peek' not in sn:
+            r[1] = ('Secret Rare' if d >= spd else 'Ultra Rare') + ' (Sneak Peek)'
 os.makedirs(OUT, exist_ok=True)
 stand = pgj.get('createdAt', '')[:10]
 json.dump({'v': stand, 'cards': cards, 'alt': alt}, open(os.path.join(OUT, 'cards.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
