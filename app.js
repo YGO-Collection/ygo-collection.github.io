@@ -74,7 +74,9 @@ function queueSave(id){
     const {error}=await sb.from('locs').update({cards,upd:Date.now(),updated_by:SESSION?.user?.user_metadata?.username||SESSION?.user?.email||null}).eq('id',id);if(error)toast('Speichern fehlgeschlagen: '+error.message);else if(LOCS.has(id))LOCS.set(id,{...LOCS.get(id),cards});
     if(!timers.has(id))pend.delete(id);snapHist();updHeader();},600));
 }
-function editCards(id,fn){const c=structuredClone(locCards(id));fn(c);pend.set(id,c);queueSave(id);updHeader();}
+const isDeck=id=>LOCS.get(id)?.kind==='deck';
+const capDeck=cs=>{for(const e of cs)e.q=Math.min(3,Math.max(1,+e.q||1));return cs};
+function editCards(id,fn){const c=structuredClone(locCards(id));fn(c);if(isDeck(id))capDeck(c);pend.set(id,c);queueSave(id);updHeader();}
 
 /* ---------- header + chart ---------- */
 function updHeader(){
@@ -219,7 +221,7 @@ function importReview(decks){// decks:[{name,lines:[{q,name,cands,sure}]}]
         const top=l.cands[0]?.id;if(id&&tr.dataset.t&&id!==top||id&&!l.sure&&tr.dataset.t)alias[YGOImport.norm(l.name)]=id;
         const n=id?{id}:{id:0,n:l.name};const e=cards.find(x=>sameV(x,n));e?e.q+=q:cards.push({...n,q});if(id)nc+=q}
       let name=f.querySelector(`[data-dn="${di}"]`).value.trim()||k.name;const names=new Set([...LOCS.values()].map(l=>l.name.toLowerCase()));let nn=name,i=2;while(names.has(nn.toLowerCase()))nn=`${name} (${i++})`;
-      const nid=rid(),row={id:nid,name:nn,kind:f.querySelector(`[data-dk="${di}"]`).value,note:'',cards,upd:Date.now(),updated_by:SESSION?.user?.user_metadata?.username||SESSION?.user?.email||null};
+      const kd=f.querySelector(`[data-dk="${di}"]`).value;if(kd==='deck')capDeck(cards);const nid=rid(),row={id:nid,name:nn,kind:kd,note:'',cards,upd:Date.now(),updated_by:SESSION?.user?.user_metadata?.username||SESSION?.user?.email||null};
       const {error}=await sb.from('locs').insert(row);if(error){toast('Fehler bei „'+nn+'“: '+error.message);continue}LOCS.set(nid,row);made++}
     await saveAlias(alias);render();updHeader();toast(`${made} ${made===1?'Deck':'Decks'} angelegt, ${nc} Karten zugeordnet`)});
   for(const tr of document.querySelectorAll('#dlgf tr[data-d]')){const inp=tr.querySelector('[data-f=s]'),ul=inp.nextElementSibling,sel=tr.querySelector('[data-f=id]');
@@ -301,7 +303,7 @@ function drawLoc(force){
     set:(a,b)=>(a[0].s||'~').localeCompare(b[0].s||'~')||cname(a[0]).localeCompare(cname(b[0]),'de'),frame:(a,b)=>FR.indexOf((card(a[0].id)?.f||'?')[0])-FR.indexOf((card(b[0].id)?.f||'?')[0])||cname(a[0]).localeCompare(cname(b[0]),'de')};
   const order=cs.map((e,i)=>[e,i]).filter(([e])=>(!q||norm(cname(e)).includes(q)||(e.id&&card(e.id)?.de&&norm(card(e.id).de).includes(q))||norm(e.s||'').includes(q))&&(!lF.nv||(e.id&&!e.s))).sort(LS[lF.s]||LS.name);
   t.innerHTML=cs.length?`<table class="lt"><thead><tr><th>Anz.</th><th>Karte</th><th>Version (Set · Rarität)</th><th class="num">Preis/Stk</th><th class="num">Summe</th><th></th></tr></thead><tbody>${(lF.g?grouped(order):order.map(x=>({row:x}))).map(o=>o.h?o.h:(([e,i])=>`<tr data-i="${i}">
-  <td><input class="q" type="number" min="0" inputmode="numeric" value="${esc(e.q)}" data-f="q" aria-label="Anzahl"></td><td><span class="cn">${e.id?`<img class="thumb" src="${thumbUrl(e.id)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">`:''}${cellName(e)}</span></td>
+  <td><input class="q" type="number" ${isDeck(curLoc)?'min="1" max="3"':'min="0"'} inputmode="numeric" value="${esc(e.q)}" data-f="q" aria-label="Anzahl"></td><td><span class="cn">${e.id?`<img class="thumb" src="${thumbUrl(e.id)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">`:''}${cellName(e)}</span></td>
   <td>${e.id?verSel(e):''}</td>
   <td class="num"><input class="pr" inputmode="decimal" value="${e.p!=null?esc(String(e.p).replace('.',',')):''}" placeholder="${esc(unit({...e,p:null}).toFixed(2).replace('.',','))}" data-f="p" aria-label="Eigener Preis"></td>
   <td class="num eur">${esc(eur(unit(e)*e.q))}</td><td class="num">${e.id?'':'<button type="button" class="sm rw" data-a="map">Zuordnen</button>'}<button type="button" class="sm ghost rw" data-a="mv" aria-label="Verschieben">Verschieben</button><button type="button" class="sm ghost rw" data-a="rm" aria-label="Entfernen">✕</button></td></tr>`)(o.row)).join('')}</tbody></table>
@@ -310,7 +312,7 @@ function drawLoc(force){
   delete t.dataset.dirty;
 }
 document.addEventListener('change',e=>{const el=e.target,tr=el.closest('#ltab tr[data-i]');if(!tr||!el.dataset.f)return;const i=+tr.dataset.i,f=el.dataset.f;
-  editCards(curLoc,cs=>{const c=cs[i];if(!c)return;if(f==='q'){c.q=Math.max(0,parseInt(el.value)||0)}else if(f==='v'){const r=prints(c.id)[+el.value];if(el.value===''||!r){delete c.s;delete c.ra;delete c.pid}else{c.s=r[0];c.ra=r[1];if(r[3])c.pid=r[3];else delete c.pid}}else{const v=parseFloat(el.value.replace(',','.'));if(isNaN(v))delete c.p;else c.p=v}});
+  editCards(curLoc,cs=>{const c=cs[i];if(!c)return;if(f==='q'){c.q=Math.max(0,parseInt(el.value)||0);if(isDeck(curLoc)){c.q=Math.min(3,Math.max(1,c.q));if(el.value!==''&&+el.value!==c.q)el.value=c.q}}else if(f==='v'){const r=prints(c.id)[+el.value];if(el.value===''||!r){delete c.s;delete c.ra;delete c.pid}else{c.s=r[0];c.ra=r[1];if(r[3])c.pid=r[3];else delete c.pid}}else{const v=parseFloat(el.value.replace(',','.'));if(isNaN(v))delete c.p;else c.p=v}});
   drawLoc(f==='v');
 });
 document.addEventListener('focusout',()=>setTimeout(()=>{const t=$('#ltab');if(t?.dataset.dirty&&!t.contains(document.activeElement))drawLoc(true)},0));
