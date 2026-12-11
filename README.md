@@ -35,19 +35,3 @@ Wer nicht freigeschaltet ist, kann kein Konto erstellen. Ein vergessenes Passwor
 - Ohne gewählten Druck gilt die günstigste Version (YGOPRODeck). Ein eigener Preis in der Zeile hat immer Vorrang.
 
 Kartendaten: [YGOPRODeck API](https://ygoprodeck.com/api-guide/). Preise: Cardmarket.
-
-## Foto-Erkennung
-
-**Gratis:** „Liste einfügen → Fotos erkennen (gratis)“ liest im Browser per Texterkennung (Tesseract.js)
-die Set-Codes auf den Karten und ordnet sie dem Druck zu. Karten dafür gerade und scharf fotografieren.
-Die Rarität wählst du danach in der Zeile.
-
-**Mit KI (optional):** „Fotos mit KI erkennen“ schickt Fotos an die Supabase Edge Function `scan-cards`,
-die Kartennamen und Set-Codes mit Claude (Anthropic API) ausliest. Einrichtung:
-
-1. API-Schlüssel auf https://platform.claude.com anlegen (Guthaben aufladen; ein Foto kostet grob 2 bis 5 Cent).
-2. Supabase → Edge Functions → Secrets: `ANTHROPIC_API_KEY` mit dem Schlüssel anlegen.
-3. Supabase → Edge Functions → „Deploy a new function“ → „Via Editor“, Name `scan-cards`,
-   Inhalt von `supabase/functions/scan-cards/index.ts` einfügen und veröffentlichen.
-
-Nur Bearbeiter und der Besitzer können die Erkennung nutzen. Der Schlüssel bleibt auf dem Server.

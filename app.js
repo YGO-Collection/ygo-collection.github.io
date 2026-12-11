@@ -223,11 +223,11 @@ function vOrt(v,id){
   <div class="row" style="margin-bottom:6px"><i class="fr" style="height:34px;background:${esc(locCol(id,l))}"></i><h2 style="margin:0">${esc(l.name)}</h2><span class="tag" style="--k:${esc(locCol(id,l))}">${esc(KINDS[l.kind]||'')}</span><span class="sp"></span><button class="ghost rw" id="artb">Hintergrund</button><button class="ghost rw" id="edl">Bearbeiten</button></div>
   ${l.note?`<p class="mut" style="margin:0 0 6px">${esc(l.note)}</p>`:''}
   <div id="pres" class="pres"></div><p style="margin:0 0 18px"><span id="lsum"></span></p>
-  <div class="row rw" style="margin-bottom:14px"><div class="ac" style="flex:1 1 280px"><input id="add" placeholder="Karte hinzufügen (deutscher oder englischer Name)…" autocomplete="off"><ul id="acl" class="hide"></ul></div><button id="foto">Fotos erkennen</button><button id="imp">Liste einfügen</button><button id="exp">Exportieren</button></div>
+  <div class="row rw" style="margin-bottom:14px"><div class="ac" style="flex:1 1 280px"><input id="add" placeholder="Karte hinzufügen (deutscher oder englischer Name)…" autocomplete="off"><ul id="acl" class="hide"></ul></div><button id="imp">Liste einfügen</button><button id="exp">Exportieren</button></div>
   <div class="row" style="margin-bottom:10px"><input id="lq" placeholder="In dieser Liste suchen…" style="flex:2 1 200px" value="${esc(lF.q)}"><select id="lso" style="flex:1 1 160px">${[['val','Summe absteigend'],['unit','Preis/Stück absteigend'],['name','Name A–Z'],['q','Anzahl absteigend'],['set','Set-Code'],['frame','Kartenart']].map(([k,n])=>`<option value="${k}"${lF.s===k?' selected':''}>${n}</option>`).join('')}</select><label class="row" style="gap:6px;flex:0 0 auto;font-size:15px"><input type="checkbox" id="lg" style="width:auto;min-height:auto"${lF.g?' checked':''}> nach Main/Extra Deck</label><label class="row" style="gap:6px;flex:0 0 auto;font-size:15px"><input type="checkbox" id="lnv" style="width:auto;min-height:auto"${lF.nv?' checked':''}> nur ohne Version</label></div>
   <div id="ltab"></div>`;
   $('#lq').oninput=e=>{lF.q=e.target.value;drawLoc(true);$('#lq').focus()};$('#lso').onchange=e=>{lF.s=e.target.value;drawLoc(true)};$('#lnv').onchange=e=>{lF.nv=e.target.checked;drawLoc(true)};$('#lg').onchange=e=>{lF.g=e.target.checked;drawLoc(true)};
-  $('#edl').onclick=()=>locDialog(id);$('#artb').onclick=()=>artDlg(id);drawPresence();$('#imp').onclick=()=>importDlg(id);$('#foto').onclick=()=>{importDlg(id);$('#pics').click()};$('#exp').onclick=()=>exportLoc(id);
+  $('#edl').onclick=()=>locDialog(id);$('#artb').onclick=()=>artDlg(id);drawPresence();$('#imp').onclick=()=>importDlg(id);$('#exp').onclick=()=>exportLoc(id);
   autocomplete($('#add'),$('#acl'),c=>{editCards(id,cs=>{const e=cs.find(x=>sameV(x,{id:c.id}));if(e)e.q=(+e.q||0)+1;else cs.push({id:c.id,q:1})});drawLoc(true)});
   drawLoc(true);
 }
@@ -294,66 +294,14 @@ function parseList(txt){
 let CODEIDX=null;
 const normCode=x=>{x=x.toUpperCase();const m=x.match(/^([A-Z0-9]{2,5})-([A-Z]{0,2})(\d{2,3})$/);return m?m[1]+'-'+(m[2]?'EN':'')+m[3]:x};
 function codeIdx(){if(CODEIDX)return CODEIDX;CODEIDX=new Map();for(const id in PRINTS)for(const r of PRINTS[id]){const k=normCode(r[0]);if(!CODEIDX.has(k))CODEIDX.set(k,[]);CODEIDX.get(k).push([+id,r])}return CODEIDX}
-async function shrink(file){const img=await createImageBitmap(file);const s=Math.min(1,2000/Math.max(img.width,img.height));const cv=document.createElement('canvas');cv.width=Math.round(img.width*s);cv.height=Math.round(img.height*s);cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);return cv.toDataURL('image/jpeg',.85).split(',')[1]}
-async function scanPhotos(files,out){
-  const list=[...files];if(!list.length)return;const lines=[];
-  for(let i=0;i<list.length;i+=4){const part=list.slice(i,i+4);out.textContent=`Erkenne Fotos ${i+1}–${i+part.length} von ${list.length} …`;
-    let images;try{images=await Promise.all(part.map(async f=>({media_type:'image/jpeg',data:await shrink(f)})))}catch(e){out.textContent='Ein Foto konnte nicht gelesen werden.';return}
-    const {data,error}=await sb.functions.invoke('scan-cards',{body:{images}});
-    if(error||!data?.cards){let msg=error?.message||'';try{msg=(await error.context.json()).error||msg}catch(e){}out.textContent='Erkennung fehlgeschlagen: '+msg;return}
-    for(const k of data.cards)if(k.name||k.set_code)lines.push(`${Math.max(1,k.quantity|0)} ${k.name}${k.set_code?` (${k.set_code}${k.rarity?' '+k.rarity:''})`:''}`)}
-  const ta=$('#dlgf').t;ta.value=(ta.value.trim()?ta.value.trim()+'\n':'')+lines.join('\n');out.textContent=`${lines.length} Zeilen erkannt. Bitte kurz prüfen, dann „Hinzufügen“.`;$('#chk').click();
-}
-let OCRW=null;
-function loadScript(src){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.append(s)})}
-async function ocrWorker(out){
-  if(OCRW)return OCRW;out.textContent='Lade Texterkennung (einmalig ca. 5 MB) …';
-  if(!window.Tesseract)await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/tesseract.min.js');
-  const n=(navigator.hardwareConcurrency||2)>=4?2:1,sch=Tesseract.createScheduler();
-  for(let i=0;i<n;i++){const w=await Tesseract.createWorker('eng',1);await w.setParameters({tessedit_pageseg_mode:'11'});sch.addWorker(w)}
-  return OCRW=sch}
-let SCANM=null;
-const scanM=()=>{if(SCANM)return SCANM;const m=YGOScan.matcher(PRINTS,id=>!!card(id),normCode,[...CARDS.values()].map(c=>[c.id,c.en,c.de]));if(Object.keys(PRINTS).length&&CARDS.size)SCANM=m;return m};
-// Foto lesen: Hintergrund ausgleichen, in Kacheln (normal und vergrößert) erkennen, Set-Codes und Passcodes sammeln
-async function ocrPhoto(file,sch,prog){
-  const img=await createImageBitmap(file),mx=Math.max(img.width,img.height),s=Math.min(4096/mx,Math.max(1,2400/mx));
-  const w=Math.round(img.width*s),h=Math.round(img.height*s),cv=document.createElement('canvas');cv.width=w;cv.height=h;
-  const g=cv.getContext('2d',{willReadFrequently:true});g.drawImage(img,0,0,w,h);img.close&&img.close();
-  const id=g.getImageData(0,0,w,h);id.data.set(YGOScan.normalize(id.data,w,h,Math.max(3,Math.round(Math.max(w,h)/500)),.995));g.putImageData(id,0,0);
-  const M=scanM(),hits=[],jobs=[],ts=YGOScan.tiles(w,h),scales=[1,1.5];let done=0,jerr=null;
-  for(const sc of scales)for(const t of ts){
-    const tc=document.createElement('canvas');tc.width=Math.round(t.w*sc);tc.height=Math.round(t.h*sc);
-    const tg=tc.getContext('2d');tg.imageSmoothingQuality='high';tg.drawImage(cv,t.x,t.y,t.w,t.h,0,0,tc.width,tc.height);
-    jobs.push(sch.addJob('recognize',tc,{},{blocks:true,text:true}).then(({data})=>{
-      for(const b of data.blocks||[])for(const p of b.paragraphs||[])for(const l of p.lines||[]){
-        const x=t.x+(l.bbox.x0+l.bbox.x1)/2/sc,y=t.y+(l.bbox.y0+l.bbox.y1)/2/sc;
-        for(const c of M.codes(l.text))hits.push({...c,x,y});for(const pc of M.passcodes(l.text))hits.push({pass:pc,x,y});
-        for(const r of M.raw(l.text))hits.push({raw:1,...r,x,y});const nm=M.names(l.text);if(nm)hits.push({name:nm.id,score:nm.score,x,y,w:(l.bbox.x1-l.bbox.x0)/sc})}
-    }).catch(e=>{jerr=e}).finally(()=>prog(++done/(scales.length*ts.length))))}
-  await Promise.all(jobs);if(jerr&&!hits.length)throw jerr;
-  return YGOScan.combine(hits,M,Math.max(w,h)*.012+10)}
-async function ocrPhotos(files,out){
-  const list=[...files];if(!list.length)return;let sch;try{sch=await ocrWorker(out)}catch(e){out.textContent='Texterkennung konnte nicht geladen werden: '+((e&&e.message)||e);return}
-  const all=new Map();let none=0,err='';
-  for(let i=0;i<list.length;i++){const msg=`Lese Foto ${i+1} von ${list.length} …`;out.textContent=msg;
-    try{const r=await ocrPhoto(list[i],sch,p=>out.textContent=`${msg} ${Math.round(p*100)} %`);if(!r.length)none++;
-      for(const c of r){const k=c.id+'|'+(c.code||'');const e=all.get(k);e?e.q+=c.q:all.set(k,{...c})}}catch(e){none++;err=(e&&(e.message||e.name))||String(e)}}
-  const res=[...all.values()],lines=res.map(c=>{const r=c.code&&(scanM().idx.get(c.code)||[]).find(x=>x[0]===c.id);return `${c.q} ${card(c.id)?.en||''}${r?` (${r[1][0]})`:''}`});
-  const ta=$('#dlgf').t;ta.value=(ta.value.trim()?ta.value.trim()+'\n':'')+lines.join('\n');
-  const n=res.reduce((a,b)=>a+b.q,0),nc=res.filter(c=>!c.code).reduce((a,b)=>a+b.q,0);
-  out.textContent=`${n} Karten erkannt${nc?` (${nc} davon ohne Set, Version bitte in der Zeile wählen)`:''}${none?`, auf ${none} Foto(s) nichts gefunden`:''}. Bitte Liste kurz prüfen, fehlende Karten von Hand ergänzen.${err?' Fehler: '+err:''} (Erkennung v3)`;$('#chk').click();
-}
 function importDlg(id){
   openDlg(`<h2>Liste einfügen</h2><p class="mut" style="margin:0">Eine Karte pro Zeile, z. B. „3 Ash Blossom &amp; Joyous Spring“, „Aschblüte &amp; Fröhlicher Frühling x2“ oder einfach der Name. Ein Set-Code in Klammern wählt die Version, z. B. „1 Ash Blossom &amp; Joyous Spring (RA01-EN008)“. Auch der Inhalt einer .ydk-Datei funktioniert.</p>
-  <div class="row"><label class="btn" style="display:inline-flex;align-items:center;cursor:pointer">Fotos erkennen (gratis)<input type="file" id="pics" accept="image/*" multiple style="display:none"></label><label class="btn" style="display:inline-flex;align-items:center;cursor:pointer">Fotos mit KI erkennen<input type="file" id="picsai" accept="image/*" multiple style="display:none"></label></div>
-  <p class="mut" id="picst" style="font-size:14px;margin:0">Gratis: liest Set-Code und Passcode (Zahl unten links). Tipp: Kamera im 4:3-Format, höchstens 3–4 Karten pro Foto, bildfüllend von oben, scharf, ohne Blitz und Spiegelung. Dauert je Foto etwa eine Minute. KI: liest auch Namen und Rarität, auch bei schrägen Fotos, kostet ein paar Cent pro Foto.</p>
   <textarea name="t" placeholder="3 Ash Blossom &amp; Joyous Spring&#10;2 Called by the Grave&#10;1 Accesscode Talker"></textarea><div id="prev"></div>
   <div class="row"><span class="sp"></span><button value="x" formnovalidate>Abbrechen</button><button type="button" id="chk">Prüfen</button><button class="pri" value="ok">Hinzufügen</button></div>`,f=>{
     const r=parseList(f.t.value),addBad=f.querySelector('[name=bad]')?.checked;
     editCards(id,cs=>{for(const {c,q,r:pr} of r.ok){const n={id:c.id};if(pr){n.s=pr[0];n.ra=pr[1];if(pr[3])n.pid=pr[3]}const e=cs.find(x=>sameV(x,n));e?e.q+=q:cs.push({...n,q})}
       if(addBad)for(const b of r.bad)cs.push({id:0,n:b.n,q:b.q})});drawLoc(true);toast(r.ok.reduce((s,o)=>s+o.q,0)+' Karten hinzugefügt');
   });
-  $('#pics').onchange=e=>ocrPhotos(e.target.files,$('#picst'));$('#picsai').onchange=e=>scanPhotos(e.target.files,$('#picst'));
   $('#chk').onclick=()=>{const r=parseList($('#dlgf').t.value);
     $('#prev').innerHTML=`<p><b>${r.ok.reduce((s,o)=>s+o.q,0)}</b> Karten erkannt (${r.ok.length} verschiedene), Wert ${esc(eur(r.ok.reduce((s,o)=>s+o.q*(o.r&&o.r[4]!=null?o.r[4]:mkt(o.c.id)),0)))}.</p>${r.bad.length?`<p style="color:var(--bad)">Nicht erkannt: ${r.bad.map(b=>esc(b.q+'× '+b.n)).join(', ')}</p><label class="row"><input type="checkbox" name="bad" style="width:auto;min-height:auto"> Trotzdem als eigene Einträge übernehmen</label>`:''}`};
 }
