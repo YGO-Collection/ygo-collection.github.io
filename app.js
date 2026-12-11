@@ -33,10 +33,19 @@ async function loadCards(){
     for(const [id,en,de,p,f] of j.cards){const c={id,en,de,p,f};CARDS.set(id,c);IDX.push([norm(en),norm(de),c]);NAMEMAP.set(norm(en),c);if(de)NAMEMAP.set(norm(de),c)}
   }catch(e){toast('Kartendaten konnten nicht geladen werden')}
   $('#prog').classList.add('hide');render();
-  try{const j=await (await fetch('data/prints.json',{cache:'no-cache'})).json();PRINTS=j.p;PCACHE.clear();SETS=j.sets;printsV=j.v;updHeader();rerender()}catch(e){toast('Set-Daten konnten nicht geladen werden')}
+  fetch('data/products.json',{cache:'no-cache'}).then(r=>r.json()).then(j=>{PROD=new Map(j.p.map(x=>[x[0],x]));PIDX=j.p.map(x=>[norm(x[1]),x]);rerender();updHeader()}).catch(()=>{});
+  try{const j=await (await fetch('data/prints.json',{cache:'no-cache'})).json();PRINTS=j.p;PCACHE.clear();SETIDX=null;SETS=j.sets;printsV=j.v;updHeader();rerender()}catch(e){toast('Set-Daten konnten nicht geladen werden')}
 }
 function rerender(){const h=route();if(h.startsWith('ort-'))drawLoc(false);else if(!document.querySelector('#view input:focus'))render()}
 const NORAR=/^(super )?short print$/i,PCACHE=new Map();
+let PROD=new Map(),PIDX=[];
+const isP=e=>!!e.pr;let SETIDX=null;const PINH=new Set();
+function setCards(si){if(!SETIDX){SETIDX=new Map();for(const id in PRINTS)for(const r of PRINTS[id]){if(/^(super )?short print$/i.test(r[1]||''))continue;if(!SETIDX.has(r[2]))SETIDX.set(r[2],[]);SETIDX.get(r[2]).push([+id,r])}
+  for(const l of SETIDX.values())l.sort((a,b)=>a[1][0].localeCompare(b[1][0],'en',{numeric:true}))}return SETIDX.get(si)||[]}
+function prodInh(e){const p=PROD.get(+e.pr);if(!p||p[4]==null)return '';const L=setCards(p[4]);if(!L.length)return '';
+  const open=PINH.has(+e.pr);return `<details class="pinh" data-pr="${+e.pr}"${open?' open':''}><summary>Inhalt anzeigen (${L.length} Karten)</summary>${p[5]?'':'<p class="mut" style="margin:4px 0;font-size:13px">Laut Set-Liste. Nicht jede Karte ist zwingend enthalten.</p>'}<ul>${open?L.map(([id,r])=>{const c=card(id);const pr=r[3]&&PRICES['p'+r[3]]!=null?PRICES['p'+r[3]]:r[4];return `<li><img class="thumb" src="${thumbUrl(id)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"><span>${esc(c?.en||'#'+id)}<small>${rarBadge(r[1])}${esc(r[0])}</small></span><span class="num eur">${pr!=null?esc(eur(pr)):''}</span></li>`}).join(''):''}</ul></details>`}
+document.addEventListener('toggle',e=>{const d=e.target;if(!d.classList?.contains('pinh'))return;const id=+d.dataset.pr;if(d.open){if(!PINH.has(id)){PINH.add(id);drawLoc(true)}}else PINH.delete(id)},true);
+function psearch(q,n=6){q=norm(q);if(q.length<2)return[];const tk=q.split(' ');return PIDX.filter(([k])=>tk.every(t=>k.includes(t))).sort((a,b)=>(b[0].startsWith(q)-a[0].startsWith(q))||a[0].length-b[0].length).slice(0,n).map(x=>x[1])}
 const prints=id=>{const raw=PRINTS[id]||PRINTS[ALT[id]]||[];let c=PCACHE.get(raw);if(!c){c=raw.filter(r=>!NORAR.test(r[1]||''));PCACHE.set(raw,c)}return c};
 const prow=e=>e.s?prints(e.id).find(r=>r[0]===e.s&&r[1]===e.ra):null;
 const plabel=e=>e.s?e.s+' · '+(e.ra||''):'';
@@ -50,10 +59,10 @@ let ADJ=mergeAdj(JSON.parse(localStorage.getItem('ygo-adj')||'null'));
 const flag=k=>{const l=LANGS.find(x=>x[0]===k);return l?`<img class="flag" src="vendor/flags/${l[2]}.svg" alt="${k}" title="${esc(l[1])}">`:''};
 const condB=k=>{const c=CONDS.find(x=>x[0]===(k||'NM'))||CONDS[1];return `<span class="cbd" style="--cc:${c[2]}" title="${esc(c[1])}">${c[0]}</span>`};
 const adjF=e=>(1+((e.c&&ADJ.c?.[e.c])||0)/100)*(1+((e.lg&&ADJ.l?.[e.lg])||0)/100);
-const baseUnit=e=>{if(!e.id)return 0;if(e.pid&&PRICES['p'+e.pid]!=null)return PRICES['p'+e.pid];const r=prow(e);if(r&&r[4]!=null)return r[4];return mkt(e.id)};
+const baseUnit=e=>{if(e.pr)return PROD.get(+e.pr)?.[3]||0;if(!e.id)return 0;if(e.pid&&PRICES['p'+e.pid]!=null)return PRICES['p'+e.pid];const r=prow(e);if(r&&r[4]!=null)return r[4];return mkt(e.id)};
 const unit=e=>{if(e.p!=null&&e.p!=='')return +e.p;return Math.max(0,baseUnit(e)*adjF(e))};
-const sameV=(a,b)=>a.id===b.id&&(a.n||'')===(b.n||'')&&(a.s||'')===(b.s||'')&&(a.ra||'')===(b.ra||'')&&(a.r||'')===(b.r||'')&&(a.c||'')===(b.c||'')&&(a.lg||'')===(b.lg||'')&&a.p==b.p;
-const cname=e=>e.id?(card(e.id)?.en||('#'+e.id)):(e.n||'?');
+const sameV=(a,b)=>a.id===b.id&&(a.pr||0)==(b.pr||0)&&!!a.z===!!b.z&&(a.n||'')===(b.n||'')&&(a.s||'')===(b.s||'')&&(a.ra||'')===(b.ra||'')&&(a.r||'')===(b.r||'')&&(a.c||'')===(b.c||'')&&(a.lg||'')===(b.lg||'')&&a.p==b.p;
+const cname=e=>e.pr?(PROD.get(+e.pr)?.[1]||e.n||'Produkt #'+e.pr):e.id?(card(e.id)?.en||('#'+e.id)):(e.n||'?');
 function search(q,n=12){
   q=norm(q);if(q.length<2)return[];const out=[];
   for(const [a,b,c] of IDX){const s=a.startsWith(q)||b.startsWith(q)?0:(a.includes(q)||b.includes(q))?1:-1;if(s>=0)out.push([s,a.length,c]);}
@@ -75,7 +84,7 @@ function totals(){
 }
 function allHoldings(){
   const m=new Map();
-  for(const [lid,l] of LOCS)for(const e of locCards(lid)){const k=e.id?'i'+e.id+'|'+(e.s||'')+'|'+(e.ra||''):'n'+norm(e.n);
+  for(const [lid,l] of LOCS)for(const e of locCards(lid)){const k=e.pr?'p'+e.pr:e.id?'i'+e.id+'|'+(e.s||'')+'|'+(e.ra||''):'n'+norm(e.n);
     if(!m.has(k))m.set(k,{e,q:0,v:0,locs:[]});const h=m.get(k);h.q+=+e.q||0;h.v+=unit(e)*(+e.q||0);h.locs.push([lid,+e.q||0])}
   return [...m.values()];
 }
@@ -195,7 +204,7 @@ function verOpts(id){const rs=prints(id);return [{i:'',t:`Günstigste Version ·
 function verSel(e){const rs=prints(e.id);if(!rs.length)return '<span class="mut">Keine Set-Daten</span>';const o=verOpts(e.id);
   const cur=o.find(x=>x.i!==''&&rs[+x.i][0]===e.s&&rs[+x.i][1]===e.ra)||o[0];
   return `<div class="ac vac"><input class="ver" data-vs value="${esc(cur.t)}" title="${esc(cur.t)}" placeholder="Setname, Set-Kürzel oder Rarität…" autocomplete="off" aria-label="Version"><ul class="hide"></ul></div>`}
-function cellName(e){const c=e.id&&card(e.id);return `<span class="cn"><i class="fr fr-${esc(c?.f||'c')}"></i><span>${esc(cname(e))}${c?.de?`<small>${esc(c.de)}</small>`:''}${e.s?`<small class="pl">${rarBadge(e.ra)}${esc(e.s)}${e.ra&&!rarInfo(e.ra)?' · '+esc(e.ra):''}</small>`:''}${e.r?`<small>${esc(e.r)}</small>`:''}${!e.id?'<small>Eigener Eintrag, Preis manuell</small>':''}</span></span>`}
+function cellName(e){const c=e.id&&card(e.id);return `<span class="cn"><i class="fr fr-${esc(c?.f||'c')}"></i><span>${esc(cname(e))}${c?.de?`<small>${esc(c.de)}</small>`:''}${e.s?`<small class="pl">${rarBadge(e.ra)}${esc(e.s)}${e.ra&&!rarInfo(e.ra)?' · '+esc(e.ra):''}</small>`:''}${e.r?`<small>${esc(e.r)}</small>`:''}${e.pr?`<small>Produkt · ${esc(PROD.get(+e.pr)?.[2]||'')}</small>`:e.z?'<small>Zubehör, Preis manuell</small>':!e.id?'<small>Eigener Eintrag, Preis manuell</small>':''}</span></span>`}
 
 let oF={q:'',k:'',s:'name',f:'',c:false,g:true};
 function vOrte(v){
@@ -315,8 +324,8 @@ function drawPresence(){
   for(const t of document.querySelectorAll('.loc[data-id]')){const n=PRES.filter(p=>p.loc===t.dataset.id);let b=t.querySelector('.lpres');
     if(!n.length){b?.remove();continue}if(!b){b=document.createElement('span');b.className='lpres';t.append(b)}b.title=n.map(p=>p.n).join(', ');b.textContent=n.map(p=>initials(p.n)).join(' ')}}
 let curLoc=null,lF={q:'',s:'name',nv:false,g:true};
-const GRPS=[['main','Main Deck','m','Monster'],['main','Main Deck','S','Zauber'],['main','Main Deck','T','Fallen'],['extra','Extra Deck','f','Fusion'],['extra','Extra Deck','s','Synchro'],['extra','Extra Deck','x','XYZ'],['extra','Extra Deck','l','Link'],['rest','Sonstiges','o','Sonstiges']];
-const grpOf=e=>{const f=(e.id&&card(e.id)?.f)||'';if(f==='S'||f==='T')return f;if(f==='l')return 'l';if(/^[fsx]/.test(f))return f[0];if(/^[ner]/.test(f))return 'm';return 'o'};
+const GRPS=[['main','Main Deck','m','Monster'],['main','Main Deck','S','Zauber'],['main','Main Deck','T','Fallen'],['extra','Extra Deck','f','Fusion'],['extra','Extra Deck','s','Synchro'],['extra','Extra Deck','x','XYZ'],['extra','Extra Deck','l','Link'],['rest','Produkte & Zubehör','P','Produkte'],['rest','Produkte & Zubehör','Z','Zubehör'],['rest2','Sonstiges','o','Sonstiges']];
+const grpOf=e=>{if(e.pr)return 'P';if(e.z)return 'Z';const f=(e.id&&card(e.id)?.f)||'';if(f==='S'||f==='T')return f;if(f==='l')return 'l';if(/^[fsx]/.test(f))return f[0];if(/^[ner]/.test(f))return 'm';return 'o'};
 function vOrt(v,id){
   const l=LOCS.get(id);if(!l){v.innerHTML='<p>Diesen Ort gibt es nicht (mehr). <a href="#orte">Zurück</a></p>';return}
   if(curLoc!==id||!lF.s)lF.s=l.kind==='deck'?'qn':'name';curLoc=id;setTimeout(drawChart);
@@ -324,18 +333,18 @@ function vOrt(v,id){
   <div class="row" style="margin-bottom:6px"><i class="fr" style="height:34px;background:${esc(locCol(id,l))}"></i><h2 style="margin:0">${esc(l.name)}</h2><span class="tag" style="--k:${esc(locCol(id,l))}">${esc(KINDS[l.kind]||'')}</span><span class="sp"></span><button class="ghost rw" id="artb">Hintergrund</button><button class="ghost rw" id="edl">Bearbeiten</button></div>
   ${l.note?`<p class="mut" style="margin:0 0 6px">${esc(l.note)}</p>`:''}
   <div id="pres" class="pres"></div><p style="margin:0 0 18px"><span id="lsum"></span></p>
-  <div class="row rw" style="margin-bottom:14px"><div class="ac" style="flex:1 1 280px"><input id="add" placeholder="Karte hinzufügen (deutscher oder englischer Name)…" autocomplete="off"><ul id="acl" class="hide"></ul></div><button id="imp">Liste einfügen</button><button id="exp">Exportieren</button></div>
+  <div class="row rw" style="margin-bottom:14px"><div class="ac" style="flex:1 1 280px"><input id="add" placeholder="Karte, Produkt oder Zubehör hinzufügen (z. B. Playmat)…" autocomplete="off"><ul id="acl" class="hide"></ul></div><button id="imp">Liste einfügen</button><button id="exp">Exportieren</button></div>
   <div class="row" style="margin-bottom:10px"><input id="lq" placeholder="In dieser Liste suchen…" style="flex:2 1 200px" value="${esc(lF.q)}"><select id="lso" style="flex:1 1 160px">${[['qn','Anzahl (3-2-1), dann A–Z'],['name','Name A–Z'],['val','Summe absteigend'],['unit','Preis/Stück absteigend'],['q','Anzahl absteigend'],['set','Set-Code'],['frame','Kartenart']].map(([k,n])=>`<option value="${k}"${lF.s===k?' selected':''}>${n}</option>`).join('')}</select><label class="row" style="gap:6px;flex:0 0 auto;font-size:15px"><input type="checkbox" id="lg" style="width:auto;min-height:auto"${lF.g?' checked':''}> nach Main/Extra Deck</label><label class="row" style="gap:6px;flex:0 0 auto;font-size:15px"><input type="checkbox" id="lnv" style="width:auto;min-height:auto"${lF.nv?' checked':''}> nur ohne Version</label></div>
   <div id="ltab"></div>`;
   $('#lq').oninput=e=>{lF.q=e.target.value;drawLoc(true);$('#lq').focus()};$('#lso').onchange=e=>{lF.s=e.target.value;drawLoc(true)};$('#lnv').onchange=e=>{lF.nv=e.target.checked;drawLoc(true)};$('#lg').onchange=e=>{lF.g=e.target.checked;drawLoc(true)};
   $('#edl').onclick=()=>locDialog(id);$('#artb').onclick=()=>artDlg(id);drawPresence();$('#imp').onclick=()=>importDlg(id);$('#exp').onclick=()=>exportLoc(id);
-  autocomplete($('#add'),$('#acl'),c=>{editCards(id,cs=>{const e=cs.find(x=>sameV(x,{id:c.id}));if(e)e.q=(+e.q||0)+1;else cs.push({id:c.id,q:1})});drawLoc(true)});
+  autocomplete($('#add'),$('#acl'),c=>{const n=c.kind==='p'?{id:0,pr:c.p[0],n:c.p[1]}:c.kind==='z'?{id:0,n:c.n,z:1}:{id:c.id};editCards(id,cs=>{const e=cs.find(x=>sameV(x,n));if(e)e.q=(+e.q||0)+1;else cs.push({...n,q:1})});drawLoc(true)},true);
   drawLoc(true);
 }
 function grouped(order){const out=[];let sec='';
   for(const [sk,sn,g,gn] of GRPS){const rows=order.filter(([e])=>grpOf(e)===g);if(!rows.length)continue;
     if(sec!==sk){sec=sk;const all=order.filter(([e])=>GRPS.find(x=>x[2]===grpOf(e))[0]===sk);out.push({h:`<tr class="gsec"><td colspan="6">${sn} <span class="mut">(${all.reduce((a,[e])=>a+(+e.q||0),0)})</span></td></tr>`})}
-    if(sk!=='rest')out.push({h:`<tr class="grp"><td colspan="6">${gn} <span class="mut">(${rows.reduce((a,[e])=>a+(+e.q||0),0)})</span></td></tr>`});
+    if(sk!=='rest2')out.push({h:`<tr class="grp"><td colspan="6">${gn} <span class="mut">(${rows.reduce((a,[e])=>a+(+e.q||0),0)})</span></td></tr>`});
     for(const r of rows)out.push({row:r})}
   return out}
 function drawLoc(force){
@@ -348,10 +357,10 @@ function drawLoc(force){
     set:(a,b)=>(a[0].s||'~').localeCompare(b[0].s||'~')||cname(a[0]).localeCompare(cname(b[0]),'de'),frame:(a,b)=>FR.indexOf((card(a[0].id)?.f||'?')[0])-FR.indexOf((card(b[0].id)?.f||'?')[0])||cname(a[0]).localeCompare(cname(b[0]),'de')};
   const order=cs.map((e,i)=>[e,i]).filter(([e])=>(!q||norm(cname(e)).includes(q)||(e.id&&card(e.id)?.de&&norm(card(e.id).de).includes(q))||norm(e.s||'').includes(q))&&(!lF.nv||(e.id&&!e.s))).sort(LS[lF.s]||LS.name);
   t.innerHTML=cs.length?`<table class="lt"><thead><tr><th>Anz.</th><th>Karte</th><th>Version (Set · Rarität)</th><th class="num">Preis/Stk</th><th class="num">Summe</th><th></th></tr></thead><tbody>${(lF.g?grouped(order):order.map(x=>({row:x}))).map(o=>o.h?o.h:(([e,i])=>`<tr data-i="${i}">
-  <td><input class="q" type="number" ${isDeck(curLoc)?'min="1" max="3"':'min="0"'} inputmode="numeric" value="${esc(e.q)}" data-f="q" aria-label="Anzahl"></td><td><span class="cn">${e.id?`<img class="thumb" src="${thumbUrl(e.id)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">`:''}${cellName(e)}</span></td>
+  <td><input class="q" type="number" ${isDeck(curLoc)?'min="1" max="3"':'min="0"'} inputmode="numeric" value="${esc(e.q)}" data-f="q" aria-label="Anzahl"></td><td><span class="cn">${e.id?`<img class="thumb" src="${thumbUrl(e.id)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">`:''}${cellName(e)}</span>${e.pr?prodInh(e):''}</td>
   <td>${e.id?verSel(e):''}${lcSel(e)}</td>
   <td class="num"><input class="pr" inputmode="decimal" value="${e.p!=null?esc(String(e.p).replace('.',',')):''}" placeholder="${esc(unit({...e,p:null}).toFixed(2).replace('.',','))}" data-f="p" aria-label="Eigener Preis"></td>
-  <td class="num eur">${esc(eur(unit(e)*e.q))}</td><td class="num">${e.id?'':'<button type="button" class="sm rw" data-a="map">Zuordnen</button>'}<button type="button" class="sm ghost rw" data-a="mv" aria-label="Verschieben">Verschieben</button><button type="button" class="sm ghost rw" data-a="rm" aria-label="Entfernen">✕</button></td></tr>`)(o.row)).join('')}</tbody></table>
+  <td class="num eur">${esc(eur(unit(e)*e.q))}</td><td class="num">${e.id||e.pr||e.z?'':'<button type="button" class="sm rw" data-a="map">Zuordnen</button>'}<button type="button" class="sm ghost rw" data-a="mv" aria-label="Verschieben">Verschieben</button><button type="button" class="sm ghost rw" data-a="rm" aria-label="Entfernen">✕</button></td></tr>`)(o.row)).join('')}</tbody></table>
   <p class="mut" style="font-size:14px">Wähle pro Zeile die Version (Set-Code und Rarität), dann gilt der Cardmarket-Preistrend genau dieses Drucks. Ohne Auswahl zählt die günstigste Version. „≈“ heißt: Cardmarket führt mehrere Raritäten im selben Set, die Zuordnung ist geschätzt. Ein eigener Preis im Preisfeld hat immer Vorrang.</p>`:'<p class="mut">Noch keine Karten. Füge oben einzelne Karten hinzu oder füge eine ganze Liste ein.</p>';
   if(!canWrite)for(const i of t.querySelectorAll('input,select'))i.disabled=true;
   delete t.dataset.dirty;
@@ -458,16 +467,16 @@ function exportLoc(id){const l=LOCS.get(id),{main,extra,skip}=deckParts(id);
   <div class="row"><span class="sp"></span><button value="x" formnovalidate>Schließen</button></div>`,null);
   $('#xydk').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([ydk],{type:'text/plain'}));a.download=(l.name.replace(/[\\/:*?"<>|]+/g,'_').trim()||'deck')+'.ydk';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);toast('.ydk-Datei gespeichert')};
   $('#xydke').onclick=()=>copy(ydke,'YDKe-Code kopiert');$('#xpdf').onclick=()=>priceExport(id,'pdf');$('#xxls').onclick=()=>priceExport(id,'xlsx');$('#xtxt').onclick=()=>copy(txt,'Liste kopiert')}
-function autocomplete(inp,ul,pick){
-  let res=[],sel=0;const show=()=>{ul.classList.toggle('hide',!res.length);ul.innerHTML=res.map((c,i)=>`<li data-i="${i}" class="${i===sel?'on':''}"><img class="thumb" src="${thumbUrl(c.id)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"><i class="fr fr-${esc(c.f)}"></i><span>${esc(c.en)}${c.de?`<small class="mut" style="display:block;font-size:13px">${esc(c.de)}</small>`:''}</span><span class="num eur">${esc(eur(mkt(c.id)))}</span></li>`).join('')};
-  inp.oninput=()=>{res=search(inp.value);sel=0;show()};
+function autocomplete(inp,ul,pick,xtra){
+  let res=[],sel=0;const show=()=>{ul.classList.toggle('hide',!res.length);ul.innerHTML=res.map((c,i)=>c.kind==='p'?`<li data-i="${i}" class="${i===sel?'on':''}"><span class="pico">📦</span><span>${esc(c.p[1])}<small class="mut" style="display:block;font-size:13px">Produkt · ${esc(c.p[2])}</small></span><span class="num eur">${c.p[3]!=null?esc(eur(c.p[3])):'kein Preis'}</span></li>`:c.kind==='z'?`<li data-i="${i}" class="${i===sel?'on':''}"><span class="pico">＋</span><span>„${esc(c.n)}“ als Zubehör hinzufügen<small class="mut" style="display:block;font-size:13px">z. B. Playmat, Sleeves, Deckbox – Preis trägst du selbst ein</small></span></li>`:`<li data-i="${i}" class="${i===sel?'on':''}"><img class="thumb" src="${thumbUrl(c.id)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"><i class="fr fr-${esc(c.f)}"></i><span>${esc(c.en)}${c.de?`<small class="mut" style="display:block;font-size:13px">${esc(c.de)}</small>`:''}</span><span class="num eur">${esc(eur(mkt(c.id)))}</span></li>`).join('')};
+  inp.oninput=()=>{res=search(inp.value,xtra?8:12);if(xtra){const v=inp.value.trim();res=[...res,...psearch(v).map(p=>({kind:'p',p}))];if(v.length>=2)res.push({kind:'z',n:v})}sel=0;show()};
   inp.onkeydown=e=>{if(e.key==='ArrowDown'){sel=Math.min(sel+1,res.length-1);show();e.preventDefault()}else if(e.key==='ArrowUp'){sel=Math.max(sel-1,0);show();e.preventDefault()}else if(e.key==='Enter'&&res[sel]){e.preventDefault();pick(res[sel]);inp.value='';res=[];show()}else if(e.key==='Escape'){res=[];show()}};
   ul.onmousedown=e=>{const li=e.target.closest('li');if(li){e.preventDefault();pick(res[+li.dataset.i]);inp.value='';res=[];show();inp.focus()}};
   inp.onblur=()=>setTimeout(()=>{res=[];show()},150);
 }
 let sQ='',sS='q',sMin='',sR='';
 function vSuche(v){
-  v.innerHTML=`<h2>Wo liegt welche Karte?</h2><input id="sq" placeholder="Kartenname eingeben (deutsch oder englisch)…" value="${esc(sQ)}" autocomplete="off">
+  v.innerHTML=`<h2>Wo liegt welche Karte?</h2><input id="sq" placeholder="Karte, Produkt oder Zubehör suchen…" value="${esc(sQ)}" autocomplete="off">
   <div class="row" style="margin-top:10px"><select id="ss" style="flex:1 1 160px">${[['q','Meiste Exemplare'],['v','Höchster Gesamtwert'],['u','Höchster Preis/Stück'],['n','Name A–Z']].map(([k,n])=>`<option value="${k}"${sS===k?' selected':''}>${n}</option>`).join('')}</select><label class="row" style="gap:6px;flex:1 1 200px;font-size:15px">ab<input id="smin" inputmode="decimal" placeholder="0,00" value="${esc(sMin)}" style="width:90px"> € pro Stück</label><select id="srar" style="flex:1 1 200px" aria-label="Rarität"></select></div>
   <p class="mut" style="font-size:14px;margin:6px 0 0">Tipp: Du kannst die Rarität auch mit eintippen, z. B. „Blue-Eyes secret“ oder „ash qcsr“. Ohne Namen, aber mit Rarität oder Mindestpreis siehst du alle passenden Karten deiner Sammlung.</p><div id="sres" style="margin-top:16px"></div>`;
   const rars=[...new Set(allHoldings().map(h=>h.e.ra||''))].filter(Boolean).sort((a,b)=>a.localeCompare(b,'de'));if(sR&&sR!=='-'&&!rars.includes(sR))sR='';
@@ -478,9 +487,9 @@ function vSuche(v){
     const tk=q.length<2?[]:q.split(' ').filter(Boolean);
     const H=allHoldings().filter(h=>{if(tk.length){const c=h.e.id&&card(h.e.id),full=norm(cname(h.e)).includes(q)||(c?.de&&norm(c.de).includes(q));if(!full){const w=hay(h);if(!tk.every(t=>w.includes(t)))return false}}
       if(sR==='-'?!!h.e.ra:sR&&h.e.ra!==sR)return false;return !mn||h.v/h.q>=mn}).sort((a,b)=>(SS[sS]||SS.q)(a,b)||cname(a.e).localeCompare(cname(b.e),'de')||(a.e.ra||'~').localeCompare(b.e.ra||'~')).slice(0,300);
-    const not=q.length<2?[]:search(sQ,8).filter(c=>!H.some(h=>h.e.id===c.id));
+    const not=q.length<2?[]:search(sQ,8).filter(c=>!H.some(h=>h.e.id===c.id)),notP=q.length<2?[]:psearch(sQ,6).filter(p=>!H.some(h=>+h.e.pr===p[0]));
     $('#sres').innerHTML=(H.length?`<table class="stack"><thead><tr><th>Karte</th><th>Rarität</th><th class="num">Gesamt</th><th>Liegt in</th><th class="num">Wert</th></tr></thead><tbody>${H.map(h=>`<tr><td><span class="cn">${h.e.id?`<img class="thumb" src="${thumbUrl(h.e.id)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">`:''}${cellName({...h.e,s:'',ra:''})}</span></td><td data-l="Rarität">${h.e.ra?`<span class="rrow">${rarBadge(h.e.ra)}<span>${esc(h.e.ra)}<small class="mut" style="display:block">${esc(h.e.s||'')}</small></span></span>`:'<span class="mut">offen</span>'}</td><td class="num" data-l="Gesamt">${h.q}</td><td data-l="Liegt in">${h.locs.map(([lid,q])=>`<a href="#ort-${esc(lid)}">${esc(LOCS.get(lid)?.name)}</a> ×${q}`).join(', ')}</td><td class="num eur">${esc(eur(h.v))}</td></tr>`).join('')}</tbody></table>`:'<p class="mut">In der Sammlung nicht gefunden.</p>')+
-    (not.length?`<h3 style="margin:24px 0 8px">Nicht in der Sammlung</h3><table><tbody>${not.map(c=>`<tr><td><span class="cn"><img class="thumb" src="${thumbUrl(c.id)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">${cellName({id:c.id})}</span></td><td class="num eur">${esc(eur(mkt(c.id)))}</td></tr>`).join('')}</tbody></table>`:'')};
+    (not.length||notP.length?`<h3 style="margin:24px 0 8px">Nicht in der Sammlung</h3><table><tbody>${not.map(c=>`<tr><td><span class="cn"><img class="thumb" src="${thumbUrl(c.id)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">${cellName({id:c.id})}</span></td><td class="num eur">${esc(eur(mkt(c.id)))}</td></tr>`).join('')}${notP.map(p=>`<tr><td><span class="cn"><span class="pico">📦</span><span>${esc(p[1])}<small>Produkt · ${esc(p[2])}</small></span></span></td><td class="num eur">${p[3]!=null?esc(eur(p[3])):'kein Preis'}</td></tr>`).join('')}</tbody></table>`:'')};
   draw();$('#sq').oninput=e=>{sQ=e.target.value;draw()};$('#ss').onchange=e=>{sS=e.target.value;draw()};$('#smin').oninput=e=>{sMin=e.target.value;draw()};$('#srar').onchange=e=>{sR=e.target.value;draw()};$('#sq').focus();
 }
 function vHilfe(v){

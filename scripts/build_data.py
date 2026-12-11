@@ -19,6 +19,7 @@ de = {c['id']: c['name'] for c in get(YGO + '?language=de')['data']}
 pgj = get(CM + 'priceGuide/price_guide_3.json')
 pg = {p['idProduct']: p for p in pgj['priceGuides']}
 ps = get(CM + 'productList/products_singles_3.json')['products']
+pn = get(CM + 'productList/products_nonsingles_3.json')['products']
 if len(en) < 10000 or len(pg) < 50000: sys.exit('Daten unvollstaendig, nichts geschrieben')
 
 # ---- cards.json: [id, en, de, guenstigster Cardmarket-Preis, Rahmen]
@@ -81,4 +82,19 @@ os.makedirs(OUT, exist_ok=True)
 stand = pgj.get('createdAt', '')[:10]
 json.dump({'v': stand, 'cards': cards, 'alt': alt}, open(os.path.join(OUT, 'cards.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
 json.dump({'v': stand, 'sets': setnames, 'p': out}, open(os.path.join(OUT, 'prints.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
-print(f'{len(cards)} Karten, {sum(map(len, out.values()))} Drucke, Stand {stand}')
+# ---- products.json: versiegelte Produkte [idProduct, Name, Kategorie, Preistrend]
+CAT = {'Yugioh Booster':'Booster','Yugioh Display':'Display','Yugioh Structure Deck':'Structure Deck','Yugioh Special Edition':'Special Edition','Yugioh Promo Products':'Promo','Yugioh Starter Deck':'Starter Deck','Yugioh Collector Tins':'Tin','Yugioh Lot':'Lot','Yugioh Event Tickets':'Event-Ticket'}
+# Set zum Produkt (ueber die Cardmarket-Expansion); bei Booster/Display/Lot ist der Inhalt zufaellig
+exp2set = {}
+for sn, e in setmap.items():
+    if sn in sidx and (e not in exp2set or len(ys[sn]) > len(ys[exp2set[e]])): exp2set[e] = sn
+FIX = {'Structure Deck', 'Starter Deck'}; SETLIST = FIX | {'Promo', 'Special Edition', 'Tin'}
+prods = []
+for p in pn:
+    cat = CAT.get(p.get('categoryName'), (p.get('categoryName') or '').replace('Yugioh ', ''))
+    sn = exp2set.get(p.get('idExpansion')) if cat in SETLIST else None
+    row = [p['idProduct'], html.unescape(p['name']), cat, price(p['idProduct'])]
+    if sn: row += [sidx[sn], 1 if cat in FIX else 0]
+    prods.append(row)
+json.dump({'v': stand, 'p': prods}, open(os.path.join(OUT, 'products.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
+print(f'{len(cards)} Karten, {sum(map(len, out.values()))} Drucke, {len(prods)} Produkte, Stand {stand}')
