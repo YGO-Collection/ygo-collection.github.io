@@ -734,7 +734,7 @@ function reportData(id,o={pct:100,adj:true,own:true}){const pc=(+o.pct||100)/100
     const lang=LANGS.find(x=>x[0]===lgOf(e)),cond=CONDS.find(x=>x[0]===(e.c||'NM'));
     rows.push({sec:SEC[sk],grp:GN[g],q,en:cname(e),de:c?.de&&c.de!==c.en?c.de:'',code:e.s||'',rar:e.ra||'',set:pr?(SETS[pr[2]]||''):'',
       ver:e.s?'gewählt':(e.id?'günstigste':''),lang:lang?lang[1]:'',cond:cond?cond[0]+' ('+cond[1]+')':'',condK:cond?cond[0]:'NM',
-      base,adj:own&&o.own?null:o.adj?Math.round((adjF(e)-1)*100):0,own,u,mv:r2(mu*q),sum:r2(u*q),pass:e.id||''})}
+      base,adj:own&&o.own?null:o.adj?Math.round((adjF(e)-1)*100):0,own,u,mv:r2(mu*q),sum:r2(u*q),pass:e.id||''});{const x=rows.at(-1);x.note=[x.adj==null?'eigener Preis':x.adj?`${x.adj>0?'+':''}${x.adj} % Zustand/Sprache`:'',e.r||''].filter(Boolean).join(' · ')}}
   const tot=rows.reduce((a,x)=>a+x.sum,0),mtot=rows.reduce((a,x)=>a+x.mv,0),n=rows.reduce((a,x)=>a+x.q,0);
   const bySec={};for(const x of rows){bySec[x.sec]=bySec[x.sec]||{q:0,v:0};bySec[x.sec].q+=x.q;bySec[x.sec].v+=x.sum}
   return {l,rows,tot:r2(tot),mtot:r2(mtot),pct:Math.round(pc*100),title:o.title||('Preisübersicht: '+l.name),n,bySec,kind:KINDS[l.kind]||'',stand:fmtD(pricesUpd||printsV||cardsV),date:new Date().toLocaleDateString('de-DE')};
@@ -756,8 +756,8 @@ const colL=i=>{let s='';i++;while(i){const m=(i-1)%26;s=String.fromCharCode(65+m
 
 function toXlsx(D){
   // styles: 0 normal, 1 bold, 2 €, 3 bold €, 4 header, 5 title, 6 section, 7 percent-int, 8 muted
-  const H=['Anzahl','Karte (EN)','Deutscher Name','Bereich','Kategorie','Set-Code','Rarität','Set','Version','Sprache','Zustand','Cardmarket €/Stk','Abschlag %','Eigener Preis',(D.pct!==100?D.pct+' % ':'')+'Preis €/Stk','Summe €','Passcode'];
-  const W=[8,34,30,11,11,13,26,34,11,22,18,15,11,12,12,12,11];
+  const H=['Anzahl','Karte (EN)','Deutscher Name','Bereich','Kategorie','Set-Code','Rarität','Set','Version','Sprache','Notizen','Zustand','Cardmarket €/Stk','Eigener Preis',(D.pct!==100?D.pct+' % ':'')+'Preis €/Stk','Summe €','Passcode'];
+  const W=[8,34,30,11,11,13,26,34,11,22,28,18,15,12,12,12,11];
   const rows=[];const cell=(v,s=0)=>({v,s});
   rows.push([cell(D.title,5)]);
   rows.push([cell('Tag: '+D.kind+'   ·   Erstellt am '+D.date+'   ·   Preise: Cardmarket, Stand '+D.stand,8)]);
@@ -765,7 +765,7 @@ function toXlsx(D){
   for(const [k,v] of Object.entries(D.bySec))rows.push([cell(k),cell(v.q),cell(''),cell('Wert'),cell(r2(v.v),2)]);
   rows.push([]);const hdr=rows.length+1;
   rows.push(H.map(h=>cell(h,4)));
-  for(const x of D.rows)rows.push([cell(x.q),cell(x.en),cell(x.de),cell(x.sec),cell(x.grp),cell(x.code),cell(x.rar),cell(x.set),cell(x.ver),cell(x.lang),cell(x.cond),cell(x.base,2),x.adj==null?cell(''):cell(x.adj,7),cell(x.own?'ja':''),cell(x.u,2),cell(x.sum,2),cell(x.pass)]);
+  for(const x of D.rows)rows.push([cell(x.q),cell(x.en),cell(x.de),cell(x.sec),cell(x.grp),cell(x.code),cell(x.rar),cell(x.set),cell(x.ver),cell(x.lang),cell(x.note),cell(x.cond),cell(x.base,2),cell(x.own?'ja':''),cell(x.u,2),cell(x.sum,2),cell(x.pass)]);
   const last=rows.length;
   rows.push([cell(D.n,1),cell('Summe',1),...Array(13).fill(cell('')),{f:`SUM(P${hdr+1}:P${last})`,v:D.tot,s:3}]);
   const sd=rows.map((r,ri)=>`<row r="${ri+1}">${r.map((c,ci)=>{const ref=colL(ci)+(ri+1);if(c.f)return `<c r="${ref}" s="${c.s}"><f>${c.f}</f><v>${c.v}</v></c>`;if(c.v===''||c.v==null)return c.s?`<c r="${ref}" s="${c.s}"/>`:'';
@@ -806,13 +806,13 @@ async function toPdf(D){
   for(const x of D.rows){
     if(x.sec!==sec){sec=x.sec;grp='';const s=D.bySec[sec];body.push([{content:pt(`${sec}  (${s.q} Karten · ${eur(s.v)})`),colSpan:10,styles:{halign:'left',fontStyle:'bold',fontSize:10.5,fillColor:[236,230,246],textColor:[40,20,80]}}])}
     if(x.grp!==grp&&!['Sonstiges','Side Deck'].includes(x.sec)){grp=x.grp;const g=D.rows.filter(r=>r.sec===sec&&r.grp===grp);body.push([{content:pt(`${grp.toUpperCase()}  (${g.reduce((a,r)=>a+r.q,0)})`),colSpan:10,styles:{halign:'left',fontStyle:'bold',fontSize:8,textColor:[110,110,110]}}])}
-    body.push([x.q,pt(x.en)+(x.de?'\n'+pt(x.de):''),pt(x.code||(x.ver==='günstigste'?'günstigste':'')),pt(x.rar),pt(x.lang),{content:x.condK,_c:x.condK},x.base?eu(x.base):'',x.adj==null?'eigener':(x.adj?(x.adj>0?'+':'')+x.adj+' %':''),eu(x.u),eu(x.sum)]);
+    body.push([x.q,pt(x.en)+(x.de?'\n'+pt(x.de):''),pt(x.code||(x.ver==='günstigste'?'günstigste':'')),pt(x.rar),pt(x.lang),pt(x.note),{content:x.condK,_c:x.condK},x.base?eu(x.base):'',eu(x.u),eu(x.sum)]);
   }
-  doc.autoTable({startY:40,head:[['Anz.','Karte','Set-Code','Rarität','Sprache','Zustand','CM €/Stk','Abschlag',D.pct!==100?D.pct+' % €/Stk':'€/Stk','Summe']],body,
+  doc.autoTable({startY:40,head:[['Anz.','Karte','Set-Code','Rarität','Sprache','Notizen','Zustand','CM €/Stk',D.pct!==100?D.pct+' % €/Stk':'€/Stk','Summe']],body,
     foot:[[{content:String(D.n),styles:{halign:'center'}},{content:D.pct!==100?`Wert (${D.pct} % vom Marktpreis)`:'Gesamtwert',colSpan:8},{content:eu(D.tot),styles:{halign:'right'}}]],showFoot:'lastPage',
     theme:'grid',styles:{font:'helvetica',fontSize:8.5,cellPadding:1.6,lineColor:[220,220,225],lineWidth:.1,valign:'middle'},
     headStyles:{fillColor:[75,44,131],textColor:255,fontStyle:'bold'},footStyles:{fillColor:[75,44,131],textColor:255,fontStyle:'bold'},
-    columnStyles:{0:{halign:'center',cellWidth:11},1:{cellWidth:72},2:{cellWidth:24},3:{cellWidth:38},4:{cellWidth:30},5:{halign:'center',cellWidth:16},6:{halign:'right',cellWidth:19},7:{halign:'right',cellWidth:18},8:{halign:'right',cellWidth:19},9:{halign:'right',fontStyle:'bold'}},
+    columnStyles:{0:{halign:'center',cellWidth:11},1:{cellWidth:66},2:{cellWidth:24},3:{cellWidth:36},4:{cellWidth:24},5:{cellWidth:30,fontSize:7.5},6:{halign:'center',cellWidth:16},7:{halign:'right',cellWidth:19},8:{halign:'right',cellWidth:19},9:{halign:'right',fontStyle:'bold'}},
     didParseCell:h=>{const k=h.cell.raw&&h.cell.raw._c;if(h.section==='body'&&k&&CC[k]){h.cell.styles.fillColor=CC[k];h.cell.styles.textColor=255;h.cell.styles.fontStyle='bold'}},
     didDrawPage:()=>{const n=doc.internal.getNumberOfPages();doc.setFontSize(8);doc.setTextColor(140);doc.text(pt('YGO-Collection · '+D.l.name),14,doc.internal.pageSize.getHeight()-7);doc.text('Seite '+n,Wd-14,doc.internal.pageSize.getHeight()-7,{align:'right'});doc.setTextColor(0)}});
   return doc.output('blob')}
