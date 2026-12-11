@@ -220,22 +220,39 @@ function parseList(txt){
     if(/^(main|extra|side|monster|spell|trap|zauber|falle|monster)[^a-z]*(deck)?[^a-z]*\d*:?$/i.test(s))continue;
     if(/^\d{5,9}$/.test(s)){const c=card(s);if(c){const x=ok.find(o=>o.c===c);x?x.q++:ok.push({c,q:1})}else bad.push({n:s,q:1});continue}
     let q=1,m;if(m=s.match(/^(\d+)\s*[x×]?\s+(.+)$/i)){q=+m[1];s=m[2]}else if(m=s.match(/^(.+?)\s+[x×]?\s*(\d+)$/i)){q=+m[2];s=m[1]}
-    let code='';const pm=s.match(/\s*\(([^)]*)\)\s*$/);if(pm){s=s.slice(0,pm.index).trim();const cm=pm[1].match(/[A-Z0-9]{2,5}-[A-Z]{0,2}\d{2,3}/i);if(cm)code=cm[0].toUpperCase()}
-    const c=matchName(s);
-    if(c){const r=code&&prints(c.id).find(r=>r[0].toUpperCase()===code);const x=ok.find(o=>o.c===c&&o.r===r);x?x.q+=q:ok.push({c,q,r})}else bad.push({n:s,q});
+    let code='',rar='';const pm=s.match(/\s*\(([^)]*)\)\s*$/);if(pm){s=s.slice(0,pm.index).trim();const cm=pm[1].match(/[A-Z0-9]{2,5}-[A-Z]{0,2}\d{2,3}/i);if(cm){code=normCode(cm[0]);rar=pm[1].replace(cm[0],'').trim().toLowerCase()}}
+    let c=matchName(s),r=null;
+    if(code){const hits=codeIdx().get(code)||[];const own=c?hits.filter(x=>x[0]===c.id):[];const pool=own.length?own:(c?[]:hits);
+      if(pool.length){if(!c)c=card(pool[0][0]);r=(rar&&pool.find(x=>x[1][1].toLowerCase()===rar)||pool[0])[1]}}
+    if(c){const x=ok.find(o=>o.c===c&&o.r===r);x?x.q+=q:ok.push({c,q,r})}else bad.push({n:s+(code?' ('+code+')':''),q});
   }
   return {ok,bad,ydk};
 }
+let CODEIDX=null;
+const normCode=x=>{x=x.toUpperCase();const m=x.match(/^([A-Z0-9]{2,5})-([A-Z]{0,2})(\d{2,3})$/);return m?m[1]+'-'+(m[2]?'EN':'')+m[3]:x};
+function codeIdx(){if(CODEIDX)return CODEIDX;CODEIDX=new Map();for(const id in PRINTS)for(const r of PRINTS[id]){const k=normCode(r[0]);if(!CODEIDX.has(k))CODEIDX.set(k,[]);CODEIDX.get(k).push([+id,r])}return CODEIDX}
+async function shrink(file){const img=await createImageBitmap(file);const s=Math.min(1,2000/Math.max(img.width,img.height));const cv=document.createElement('canvas');cv.width=Math.round(img.width*s);cv.height=Math.round(img.height*s);cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);return cv.toDataURL('image/jpeg',.85).split(',')[1]}
+async function scanPhotos(files,out){
+  const list=[...files];if(!list.length)return;const lines=[];
+  for(let i=0;i<list.length;i+=4){const part=list.slice(i,i+4);out.textContent=`Erkenne Fotos ${i+1}–${i+part.length} von ${list.length} …`;
+    let images;try{images=await Promise.all(part.map(async f=>({media_type:'image/jpeg',data:await shrink(f)})))}catch(e){out.textContent='Ein Foto konnte nicht gelesen werden.';return}
+    const {data,error}=await sb.functions.invoke('scan-cards',{body:{images}});
+    if(error||!data?.cards){let msg=error?.message||'';try{msg=(await error.context.json()).error||msg}catch(e){}out.textContent='Erkennung fehlgeschlagen: '+msg;return}
+    for(const k of data.cards)if(k.name||k.set_code)lines.push(`${Math.max(1,k.quantity|0)} ${k.name}${k.set_code?` (${k.set_code}${k.rarity?' '+k.rarity:''})`:''}`)}
+  const ta=$('#dlgf').t;ta.value=(ta.value.trim()?ta.value.trim()+'\n':'')+lines.join('\n');out.textContent=`${lines.length} Zeilen erkannt. Bitte kurz prüfen, dann „Hinzufügen“.`;$('#chk').click();
+}
 function importDlg(id){
   openDlg(`<h2>Liste einfügen</h2><p class="mut" style="margin:0">Eine Karte pro Zeile, z. B. „3 Ash Blossom &amp; Joyous Spring“, „Aschblüte &amp; Fröhlicher Frühling x2“ oder einfach der Name. Ein Set-Code in Klammern wählt die Version, z. B. „1 Ash Blossom &amp; Joyous Spring (RA01-EN008)“. Auch der Inhalt einer .ydk-Datei funktioniert.</p>
+  <div class="row"><label class="btn" style="display:inline-flex;align-items:center;cursor:pointer">Fotos erkennen<input type="file" id="pics" accept="image/*" multiple style="display:none"></label><span class="mut" id="picst" style="font-size:14px">Mehrere Fotos gleichzeitig möglich, z. B. ein ausgelegtes Deck. Set-Codes sollten lesbar sein.</span></div>
   <textarea name="t" placeholder="3 Ash Blossom &amp; Joyous Spring&#10;2 Called by the Grave&#10;1 Accesscode Talker"></textarea><div id="prev"></div>
   <div class="row"><span class="sp"></span><button value="x" formnovalidate>Abbrechen</button><button type="button" id="chk">Prüfen</button><button class="pri" value="ok">Hinzufügen</button></div>`,f=>{
     const r=parseList(f.t.value),addBad=f.querySelector('[name=bad]')?.checked;
     editCards(id,cs=>{for(const {c,q,r:pr} of r.ok){const n={id:c.id};if(pr){n.s=pr[0];n.ra=pr[1];if(pr[3])n.pid=pr[3]}const e=cs.find(x=>sameV(x,n));e?e.q+=q:cs.push({...n,q})}
       if(addBad)for(const b of r.bad)cs.push({id:0,n:b.n,q:b.q})});drawLoc(true);toast(r.ok.reduce((s,o)=>s+o.q,0)+' Karten hinzugefügt');
   });
+  $('#pics').onchange=e=>scanPhotos(e.target.files,$('#picst'));
   $('#chk').onclick=()=>{const r=parseList($('#dlgf').t.value);
-    $('#prev').innerHTML=`<p><b>${r.ok.reduce((s,o)=>s+o.q,0)}</b> Karten erkannt (${r.ok.length} verschiedene), Wert ${esc(eur(r.ok.reduce((s,o)=>s+o.q*mkt(o.c.id),0)))}.</p>${r.bad.length?`<p style="color:var(--bad)">Nicht erkannt: ${r.bad.map(b=>esc(b.q+'× '+b.n)).join(', ')}</p><label class="row"><input type="checkbox" name="bad" style="width:auto;min-height:auto"> Trotzdem als eigene Einträge übernehmen</label>`:''}`};
+    $('#prev').innerHTML=`<p><b>${r.ok.reduce((s,o)=>s+o.q,0)}</b> Karten erkannt (${r.ok.length} verschiedene), Wert ${esc(eur(r.ok.reduce((s,o)=>s+o.q*(o.r&&o.r[4]!=null?o.r[4]:mkt(o.c.id)),0)))}.</p>${r.bad.length?`<p style="color:var(--bad)">Nicht erkannt: ${r.bad.map(b=>esc(b.q+'× '+b.n)).join(', ')}</p><label class="row"><input type="checkbox" name="bad" style="width:auto;min-height:auto"> Trotzdem als eigene Einträge übernehmen</label>`:''}`};
 }
 function exportLoc(id){const l=LOCS.get(id);const txt=l.name+'\n'+locCards(id).map(e=>`${e.q} ${cname(e)}${e.s?' ('+e.s+' '+(e.ra||'')+')':''}`).join('\n');
   navigator.clipboard.writeText(txt).then(()=>toast('Liste kopiert'),()=>openDlg(`<h2>Liste</h2><textarea readonly>${esc(txt)}</textarea><div class="row"><span class="sp"></span><button value="x">Schließen</button></div>`))}

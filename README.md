@@ -35,3 +35,15 @@ Wer nicht freigeschaltet ist, kann sich zwar anmelden, sieht aber keine Daten.
 - Ohne gewählten Druck gilt die günstigste Version (YGOPRODeck). Ein eigener Preis in der Zeile hat immer Vorrang.
 
 Kartendaten: [YGOPRODeck API](https://ygoprodeck.com/api-guide/). Preise: Cardmarket.
+
+## Foto-Erkennung (optional)
+
+„Liste einfügen → Fotos erkennen“ schickt Fotos an die Supabase Edge Function `scan-cards`,
+die Kartennamen und Set-Codes mit Claude (Anthropic API) ausliest. Einrichtung:
+
+1. API-Schlüssel auf https://platform.claude.com anlegen (Guthaben aufladen; ein Foto kostet grob 2 bis 5 Cent).
+2. Supabase → Edge Functions → Secrets: `ANTHROPIC_API_KEY` mit dem Schlüssel anlegen.
+3. Supabase → Edge Functions → „Deploy a new function“ → „Via Editor“, Name `scan-cards`,
+   Inhalt von `supabase/functions/scan-cards/index.ts` einfügen und veröffentlichen.
+
+Nur Bearbeiter und der Besitzer können die Erkennung nutzen. Der Schlüssel bleibt auf dem Server.
