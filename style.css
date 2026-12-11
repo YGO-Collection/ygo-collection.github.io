@@ -222,3 +222,5 @@ details summary{cursor:pointer;color:var(--mut);padding:6px 0}
 .artup span{white-space:normal}
 .lgdef{opacity:.75}
 .ked td{background:var(--hover)}.ked .pal{margin:8px 0}
+.figcap{text-align:right}.fct{margin-bottom:3px}.figlg{position:absolute;left:0;right:0;bottom:0;z-index:1;display:flex;justify-content:center;pointer-events:none}.flg{display:flex;flex-wrap:wrap;justify-content:center;gap:2px 14px;font-size:11px;color:var(--band-mut)}.flg span{display:flex;align-items:center;gap:6px}
+@media(max-width:600px){.flg{font-size:10px;gap:2px 8px}}

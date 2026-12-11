@@ -138,20 +138,21 @@ function chartPts(){
   pts.push({d:today(),total:Math.round(locVal(id)*100)/100});return withEst(pts.slice(-120));
 }
 function drawChart(){
-  const W=svg.clientWidth,H=svg.clientHeight;const pts=chartPts(),l=curLoc&&LOCS.get(curLoc);
-  const cap=$('#figcap'),hasE=pts.some(p=>p.est);if(cap){cap.textContent=(l?'Wertverlauf: '+l.name:'')+(hasE?(l?' · ':'')+'gestrichelt = geschätzt':'');cap.classList.toggle('hide',!l&&!hasE)}
+  const W=svg.clientWidth,H=svg.clientHeight,FB=46;const pts=chartPts(),l=curLoc&&LOCS.get(curLoc);
+  const cap=$('#figcap'),hasE=pts.some(p=>p.est);if(cap){const sw=(dash,dot)=>`<svg width="26" height="10" aria-hidden="true"><line x1="1" y1="5" x2="25" y2="5" style="stroke:var(--gold)" stroke-width="2"${dash?' stroke-dasharray="4 3"':''}/>${dot?`<circle cx="13" cy="5" r="3.2" style="${dot==='o'?'fill:none;stroke:var(--gold)':'fill:var(--gold)'}" stroke-width="1.5"/>`:''}</svg>`;
+    cap.innerHTML=(l?`<div class="fct">Wertverlauf: ${esc(l.name)}</div>`:'');const lg=$('#figlg');if(lg)lg.innerHTML=(pts.length>1?`<div class="flg"><span>${sw(0)}Gespeicherter Tageswert</span>${hasE?`<span>${sw(1,'o')}Geschätzt (Cardmarket-Ø 30/7/1 Tage)</span>`:''}<span>${sw(0,'f')}Heute</span></div>`:'');cap.classList.toggle('hide',!cap.innerHTML)}
   $('#figempty').textContent=l?`Der Wertverlauf von „${l.name}“ erscheint hier, sobald an mehreren Tagen Werte für dieses Deck gespeichert wurden.`:'Der Wertverlauf erscheint hier, sobald an mehreren Tagen Werte gespeichert wurden.';
   $('#figempty').classList.toggle('hide',pts.length>1);if(pts.length<2||!W){svg.innerHTML='';return}
   const vs=pts.map(p=>p.total),lo=Math.min(...vs)*.97,hi=Math.max(...vs)*1.02||1,pad=8,L=W<520?8:60;
-  const t0=Date.parse(pts[0].d),t1=Date.parse(pts.at(-1).d)||t0+1,x=i=>L+(W-L-pad)*((Date.parse(pts[i].d)-t0)/((t1-t0)||1)),y=v=>pad+(H-28-pad)*(1-(v-lo)/(hi-lo||1));
+  const t0=Date.parse(pts[0].d),t1=Date.parse(pts.at(-1).d)||t0+1,x=i=>L+(W-L-pad)*((Date.parse(pts[i].d)-t0)/((t1-t0)||1)),y=v=>pad+(H-(FB)-pad)*(1-(v-lo)/(hi-lo||1));
   const d=pts.map((p,i)=>(i?'L':'M')+x(i).toFixed(1)+' '+y(p.total).toFixed(1)).join('');
   let g='';if(W>=520)for(const v of [lo,(lo+hi)/2,hi])g+=`<text x="${L-8}" y="${y(v)+4}" text-anchor="end" style="fill:var(--band-mut)" font-size="12">${esc(Math.round(v).toLocaleString('de-DE'))} €</text><line x1="${L}" x2="${W-pad}" y1="${y(v)}" y2="${y(v)}" style="stroke:var(--band-line)"/>`;
   svg.innerHTML=`<defs><linearGradient id="gf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--gold)" stop-opacity=".35"/><stop offset="1" style="stop-color:var(--gold)" stop-opacity="0"/></linearGradient></defs>${g}
-  <path d="${d}L${x(pts.length-1)} ${H-28}L${L} ${H-28}Z" fill="url(#gf)"/>${(()=>{const ne=pts.filter(p=>p.est).length;if(!ne)return `<path d="${d}" fill="none" style="stroke:var(--gold)" stroke-width="2.5" stroke-linejoin="round"/>`;
+  <path d="${d}L${x(pts.length-1)} ${H-(FB)}L${L} ${H-(FB)}Z" fill="url(#gf)"/>${(()=>{const ne=pts.filter(p=>p.est).length;if(!ne)return `<path d="${d}" fill="none" style="stroke:var(--gold)" stroke-width="2.5" stroke-linejoin="round"/>`;
     const seg=(a,b)=>pts.slice(a,b).map((p,j)=>(j?'L':'M')+x(a+j).toFixed(1)+' '+y(p.total).toFixed(1)).join('');
     return `<path d="${seg(0,ne+1)}" fill="none" style="stroke:var(--gold)" stroke-width="2" stroke-dasharray="5 5" opacity=".75"/>${pts.length>ne+1?`<path d="${seg(ne,pts.length)}" fill="none" style="stroke:var(--gold)" stroke-width="2.5" stroke-linejoin="round"/>`:''}${pts.slice(0,ne).map((p,i)=>`<circle cx="${x(i)}" cy="${y(p.total)}" r="3" style="fill:none;stroke:var(--gold)" stroke-width="1.5"><title>geschätzt aus Cardmarket-Ø ${p.est} Tage: ${esc(eur(p.total))}</title></circle>`).join('')}`})()}
   <circle cx="${x(pts.length-1)}" cy="${y(vs.at(-1))}" r="4.5" style="fill:var(--gold)"/>
-  <text x="${L}" y="${H-8}" style="fill:var(--band-mut)" font-size="12">${esc(fmtD(pts[0].d))}</text><text x="${W-pad}" y="${H-8}" text-anchor="end" style="fill:var(--band-mut)" font-size="12">${esc(fmtD(pts.at(-1).d))}</text>`;
+  <text x="${L}" y="${H-8-(FB-28)}" style="fill:var(--band-mut)" font-size="12">${esc(fmtD(pts[0].d))}</text><text x="${W-pad}" y="${H-8-(FB-28)}" text-anchor="end" style="fill:var(--band-mut)" font-size="12">${esc(fmtD(pts.at(-1).d))}</text>`;
 }
 const chartRO=new ResizeObserver(drawChart);chartRO.observe(svg);
 
