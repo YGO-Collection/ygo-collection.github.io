@@ -48,7 +48,7 @@ function prodInh(e){const p=PROD.get(+e.pr);if(!p||p[4]==null)return '';const L=
   const cmp=`<div class="pcmp"><span>Einzelwert ${p[5]?'des Inhalts':'aller Karten der Set-Liste'}: <b class="eur">${esc(eur(sum))}</b></span><span>Sealed: <b class="eur">${esc(eur(seal))}</b></span>${seal?`<span class="${d>=0?'up':'dn'}">${d>=0?'Einzeln mehr wert':'Sealed mehr wert'}: ${esc(eur(Math.abs(d)))} (${Math.round(Math.abs(d)/seal*100)} %)</span>`:''}</div>`;
   const open=PINH.has(+e.pr);return `${cmp}<details class="pinh" data-pr="${+e.pr}"${open?' open':''}><summary>Inhalt anzeigen (${L.length} Karten)</summary>${p[5]?'':'<p class="mut" style="margin:4px 0;font-size:13px">Laut Set-Liste. Nicht jede Karte ist zwingend enthalten.</p>'}<ul>${open?L.map(([id,r])=>{const c=card(id);const pr=r[3]&&PRICES['p'+r[3]]!=null?PRICES['p'+r[3]]:r[4];return `<li><img class="thumb" src="${thumbUrl(id)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"><span>${esc(c?.en||'#'+id)}<small>${rarBadge(r[1])}${esc(r[0])}</small></span><span class="num eur">${pr!=null?esc(eur(pr)):''}</span></li>`}).join(''):''}</ul></details>`}
 document.addEventListener('toggle',e=>{const d=e.target;if(!d.classList?.contains('pinh'))return;const id=+d.dataset.pr;if(d.open){if(!PINH.has(id)){PINH.add(id);drawLoc(true)}}else PINH.delete(id)},true);
-function psearch(q,n=6){q=norm(q);if(q.length<2)return[];const tk=q.split(' ');return PIDX.filter(([k])=>tk.every(t=>k.includes(t))).sort((a,b)=>(b[0].startsWith(q)-a[0].startsWith(q))||a[0].length-b[0].length).slice(0,n).map(x=>x[1])}
+function psearch(q,n=Infinity){q=norm(q);if(q.length<2)return[];const tk=q.split(' ');return PIDX.filter(([k])=>tk.every(t=>k.includes(t))).sort((a,b)=>(b[0].startsWith(q)-a[0].startsWith(q))||a[0].length-b[0].length).slice(0,n).map(x=>x[1])}
 const prints=id=>{const raw=PRINTS[id]||PRINTS[ALT[id]]||[];let c=PCACHE.get(raw);if(!c){c=raw.filter(r=>!NORAR.test(r[1]||''));PCACHE.set(raw,c)}return c};
 const prow=e=>e.s?prints(e.id).find(r=>r[0]===e.s&&r[1]===e.ra):null;
 const plabel=e=>e.s?e.s+' · '+(e.ra||''):'';
@@ -64,11 +64,11 @@ const condB=k=>{const c=CONDS.find(x=>x[0]===(k||'NM'))||CONDS[1];return `<span 
 const adjF=e=>(1+((e.c&&ADJ.c?.[e.c])||0)/100)*(1+((e.lg&&ADJ.l?.[e.lg])||0)/100);
 const baseUnit=e=>{if(e.pr)return PROD.get(+e.pr)?.[3]||0;if(!e.id)return 0;if(e.pid&&PRICES['p'+e.pid]!=null)return PRICES['p'+e.pid];const r=prow(e);if(r&&r[4]!=null)return r[4];return mkt(e.id)};
 const unit=e=>{if(e.p!=null&&e.p!=='')return +e.p;return Math.max(0,baseUnit(e)*adjF(e))};
-const sameV=(a,b)=>a.id===b.id&&!!a.sd===!!b.sd&&(a.pr||0)==(b.pr||0)&&!!a.z===!!b.z&&(a.n||'')===(b.n||'')&&(a.s||'')===(b.s||'')&&(a.ra||'')===(b.ra||'')&&(a.r||'')===(b.r||'')&&(a.c||'')===(b.c||'')&&(a.lg||'')===(b.lg||'')&&a.p==b.p;
+const sameV=(a,b)=>a.id===b.id&&!!a.sd===!!b.sd&&(a.pr||0)==(b.pr||0)&&!!a.z===!!b.z&&(a.n||'')===(b.n||'')&&(a.s||'')===(b.s||'')&&(a.ra||'')===(b.ra||'')&&(a.r||'')===(b.r||'')&&(a.c||'')===(b.c||'')&&(a.lg||'')===(b.lg||'')&&(+a.art||0)===(+b.art||0)&&a.p==b.p;
 const cname=e=>e.pr?(PROD.get(+e.pr)?.[1]||e.n||'Produkt #'+e.pr):e.id?(card(e.id)?.en||('#'+e.id)):(e.n||'?');
-function search(q,n=12){
-  q=norm(q);if(q.length<2)return[];const out=[];
-  for(const [a,b,c] of IDX){const s=a.startsWith(q)||b.startsWith(q)?0:(a.includes(q)||b.includes(q))?1:-1;if(s>=0)out.push([s,a.length,c]);}
+function search(q,n=Infinity){
+  q=norm(q);if(q.length<2)return[];const out=[],tk=q.split(' ').filter(Boolean);
+  for(const [a,b,c] of IDX){const s=a.startsWith(q)||b.startsWith(q)?0:(a.includes(q)||b.includes(q))?1:tk.length>1&&(tk.every(t=>a.includes(t))||tk.every(t=>b.includes(t)))?2:-1;if(s>=0)out.push([s,a.length,c]);}
   return out.sort((x,y)=>x[0]-y[0]||x[1]-y[1]).slice(0,n).map(x=>x[2]);
 }
 function matchName(raw){
@@ -205,7 +205,7 @@ const RARS=[[/quarter century/,'QCSR','linear-gradient(135deg,#b8860b,#f7e7a6 45
 const rarInfo=ra=>{const l=String(ra||'').toLowerCase();return RARS.find(x=>x[0].test(l))};
 const rarBadge=ra=>{if(!ra)return '';const x=rarInfo(ra);return `<span class="rb" style="--rb:${x?x[2]:'var(--hover)'};--ri:${x?x[3]:'var(--ink)'}" title="${esc(ra)}">${esc(x?x[1]:ra)}</span>`};
 const rarAb=r=>String(r||'').split(/[\s-]+/).filter(Boolean).map(w=>w[0]).join('');
-function verOpts(id){const rs=prints(id);return [{i:'',t:`Günstigste Version · ${eur(mkt(id))}`,k:'gunstigste billigste'},...rs.map((r,i)=>{const pr=r[3]&&PRICES['p'+r[3]]!=null?PRICES['p'+r[3]]:r[4];const ra=r[1],t=`${r[0]} · ${r[1]} · ${SETS[r[2]]||''} · ${pr!=null?(r[5]?'':'≈ ')+eur(pr):'kein Preis'}`;return {i:String(i),t,ra,k:norm(t+' '+rarAb(r[1])+' '+r[0].split('-')[0])}})]}
+function verOpts(id){const rs=prints(id);return [{i:'',t:`Günstigste Version · ${eur(mkt(id))}`,a:+id,k:'gunstigste billigste'},...rs.map((r,i)=>{const pr=r[3]&&PRICES['p'+r[3]]!=null?PRICES['p'+r[3]]:r[4];const ra=r[1],t=`${r[0]} · ${r[1]} · ${SETS[r[2]]||''} · ${pr!=null?(r[5]?'':'≈ ')+eur(pr):'kein Preis'}`;return {i:String(i),t,ra,a:r[6]||+id,k:norm(t+' '+rarAb(r[1])+' '+r[0].split('-')[0])}})]}
 function verSel(e){const rs=prints(e.id);if(!rs.length)return '<span class="mut">Keine Set-Daten</span>';const o=verOpts(e.id);
   const cur=o.find(x=>x.i!==''&&rs[+x.i][0]===e.s&&rs[+x.i][1]===e.ra)||o[0];
   return `<div class="ac vac"><input class="ver" data-vs value="${esc(cur.t)}" title="${esc(cur.t)}" placeholder="Setname, Set-Kürzel oder Rarität…" autocomplete="off" aria-label="Version"><ul class="hide"></ul></div>`}
@@ -299,6 +299,11 @@ function mapDlg(id,i){const e=locCards(id)[i];if(!e||e.id)return;const c=fz().ca
     editCards(id,cs=>{const x=cs[i];if(!x||x.id)return;const n={id:cid};const ex=cs.find(y=>sameV(y,n));if(ex){ex.q+=x.q;cs.splice(i,1)}else{delete x.n;x.id=cid}});drawLoc(true);await saveAlias({[YGOImport.norm(e.n)]:cid});toast('Zugeordnet')});
   const sel=$('#dlgf').pick;autocomplete($('#mps'),$('#mps').nextElementSibling,c=>{if(![...sel.options].some(o=>+o.value===c.id))sel.add(new Option(optLabel(c.id),c.id));sel.value=c.id})}
 const thumbUrl=id=>`https://images.ygoprodeck.com/images/cards_small/${+id}.jpg`;
+let AINV=null,AINVsrc=null;
+const artsOf=id=>{if(AINVsrc!==ALT){AINV=new Map();for(const [a,m] of Object.entries(ALT)){const k=+m;if(!AINV.has(k))AINV.set(k,[k]);AINV.get(k).push(+a)}AINVsrc=ALT}const m=+(ALT[id]||id);return AINV.get(m)||[m]};
+const printArt=e=>{if(e.s){const r=prints(e.id).find(r=>r[0]===e.s&&(!e.ra||r[1]===e.ra));if(r&&r[6])return r[6]}return +e.id};
+const artId=e=>{if(!e.id)return 0;if(e.art)return +e.art;if(e.s){const r=prints(e.id).find(r=>r[0]===e.s&&(!e.ra||r[1]===e.ra));if(r&&r[6])return r[6]}return +e.id};
+const thumbImg=(id,cls='thumb')=>`<img class="${cls}" src="${thumbUrl(id)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">`;
 const artUrl=id=>`https://images.ygoprodeck.com/images/cards_cropped/${+id}.jpg`;
 function setArt(id){let el=$('#artbg');const a=id&&ART[id];
   if(!a||!a.ids?.length){el?.remove();return}
@@ -359,12 +364,12 @@ function drawLoc(force){
   if(!force&&t.contains(document.activeElement)){t.dataset.dirty=1;return}
   const cs=locCards(id);
   $('#lsum').innerHTML=`<b>${locCount(id)}</b> Karten · Wert <b class="eur">${esc(eur(locVal(id)))}</b>`;
-  const q=norm(lF.q),FR='nerfsxlSTtkc';
+  const q=norm(lF.q),FR='nerfsxlSTtkc',lhit=(e,q)=>{const c=e.id&&card(e.id),w=norm([cname(e),c?.de||'',e.s||'',e.ra||'',rarAb(e.ra),e.r||'',e.n||''].join(' '));return w.includes(q)||q.split(' ').every(t=>w.includes(t))};
   const LS={qn:(a,b)=>(+b[0].q||0)-(+a[0].q||0)||cname(a[0]).localeCompare(cname(b[0]),'de'),val:(a,b)=>unit(b[0])*b[0].q-unit(a[0])*a[0].q,unit:(a,b)=>unit(b[0])-unit(a[0]),name:(a,b)=>cname(a[0]).localeCompare(cname(b[0]),'de'),q:(a,b)=>b[0].q-a[0].q||cname(a[0]).localeCompare(cname(b[0]),'de'),
     set:(a,b)=>(a[0].s||'~').localeCompare(b[0].s||'~')||cname(a[0]).localeCompare(cname(b[0]),'de'),frame:(a,b)=>FR.indexOf((card(a[0].id)?.f||'?')[0])-FR.indexOf((card(b[0].id)?.f||'?')[0])||cname(a[0]).localeCompare(cname(b[0]),'de')};
-  const order=cs.map((e,i)=>[e,i]).filter(([e])=>(!q||norm(cname(e)).includes(q)||(e.id&&card(e.id)?.de&&norm(card(e.id).de).includes(q))||norm(e.s||'').includes(q))&&(!lF.nv||(e.id&&!e.s))).sort(LS[lF.s]||LS.name);
+  const order=cs.map((e,i)=>[e,i]).filter(([e])=>(!q||lhit(e,q))&&(!lF.nv||(e.id&&!e.s))).sort(LS[lF.s]||LS.name);
   t.innerHTML=cs.length?`<table class="lt"><thead><tr><th>Anz.</th><th>Karte</th><th>Version (Set · Rarität)</th><th class="num">Preis/Stk</th><th class="num">Summe</th><th></th></tr></thead><tbody>${(lF.g?grouped(order):order.map(x=>({row:x}))).map(o=>o.h?o.h:(([e,i])=>`<tr data-i="${i}">
-  <td><input class="q" type="number" ${isDeck(curLoc)?'min="1" max="3"':'min="0"'} inputmode="numeric" value="${esc(e.q)}" data-f="q" aria-label="Anzahl"></td><td><span class="cn">${e.id?`<img class="thumb" src="${thumbUrl(e.id)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">`:''}${cellName(e)}</span>${e.pr?prodInh(e):''}</td>
+  <td><input class="q" type="number" ${isDeck(curLoc)?'min="1" max="3"':'min="0"'} inputmode="numeric" value="${esc(e.q)}" data-f="q" aria-label="Anzahl"></td><td><span class="cn">${e.id?(artsOf(e.id).length>1?`<button type="button" class="artb" data-a="art" title="Artwork wählen (${artsOf(e.id).length} Artworks)">${thumbImg(artId(e))}<b>${artsOf(e.id).length}</b></button>`:thumbImg(artId(e))):''}${cellName(e)}</span>${e.pr?prodInh(e):''}</td>
   <td>${e.id?verSel(e):''}${lcSel(e)}</td>
   <td class="num"><input class="pr" inputmode="decimal" value="${e.p!=null?esc(String(e.p).replace('.',',')):''}" placeholder="${esc(unit({...e,p:null}).toFixed(2).replace('.',','))}" data-f="p" aria-label="Eigener Preis"></td>
   <td class="num eur">${esc(eur(unit(e)*e.q))}</td><td class="num">${e.id||e.pr||e.z?'':'<button type="button" class="sm rw" data-a="map">Zuordnen</button>'}${isDeck(curLoc)&&(e.id)?`<button type="button" class="sm ghost rw sdb${e.sd?' on':''}" data-a="sd" title="${e.sd?'Zurück ins Main/Extra Deck':'Ins Side Deck'}">${e.sd?'↩ Main':'Side'}</button>`:''}${isDeck(curLoc)?'':'<button type="button" class="sm ghost rw" data-a="mv" aria-label="Verschieben">Verschieben</button>'}<button type="button" class="sm ghost rw" data-a="rm" aria-label="Entfernen">✕</button></td></tr>`)(o.row)).join('')}</tbody></table>
@@ -390,7 +395,7 @@ function applyVer(c,v){const r=prints(c.id)[+v];if(v===''||!r){delete c.s;delete
 /* searchable version field */
 const VS={inp:null,res:[],sel:0};
 function vsShow(){const inp=VS.inp;if(!inp)return;const ul=inp.nextElementSibling;ul.classList.toggle('hide',!VS.res.length);
-  ul.innerHTML=VS.res.map((o,j)=>`<li data-j="${j}" class="${j===VS.sel?'on':''}">${o.ra?rarBadge(o.ra):''}${esc(o.t)}</li>`).join('');ul.querySelector('li.on')?.scrollIntoView({block:'nearest'})}
+  ul.innerHTML=VS.res.map((o,j)=>`<li data-j="${j}" class="${j===VS.sel?'on':''}">${thumbImg(o.a)}<span>${o.ra?rarBadge(o.ra):''}${esc(o.t)}</span></li>`).join('');ul.querySelector('li.on')?.scrollIntoView({block:'nearest'})}
 function vsFilter(){const inp=VS.inp,tr=inp.closest('tr[data-i]'),e=locCards(curLoc)[+tr.dataset.i];if(!e)return;const all=verOpts(e.id);
   const q=inp.value===inp.dataset.o?'':norm(inp.value),tk=q.split(' ').filter(Boolean);VS.res=tk.length?all.filter(o=>{const w=o.k.split(' ');return tk.every(t=>w.some(x=>x.startsWith(t)))}):all;VS.sel=0;vsShow()}
 function vsPick(o){const inp=VS.inp,tr=inp.closest('tr[data-i]'),i=+tr.dataset.i;inp.dataset.o=o.t;inp.value=o.t;VS.res=[];vsShow();inp.blur();
@@ -418,8 +423,14 @@ document.addEventListener('click',e=>{
     if(q<=1){mv(1);return}
     openDlg(`<h2>${x.sd?'Zurück ins Main/Extra Deck':'Ins Side Deck'}</h2><p style="margin:0">${esc(cname(x))}: wie viele der ${q} Exemplare?</p><div class="row">${Array.from({length:q},(_,k)=>`<button type="button" class="${k===q-1?'pri':''}" data-n="${k+1}">${k+1}</button>`).join('')}<span class="sp"></span><button value="x" formnovalidate>Abbrechen</button></div>`,null);
     for(const bb of document.querySelectorAll('#dlgf [data-n]'))bb.onclick=()=>{$('#dlg').close();mv(+bb.dataset.n)};return}
+  if(b.dataset.a==='art'){artDlg(i);return}
   if(b.dataset.a==='rm')editCards(curLoc,cs=>cs.splice(i,1)),drawLoc(true);else if(b.dataset.a==='map')mapDlg(curLoc,i);else moveDlg(curLoc,i);
 });
+function artDlg(i){const x=locCards(curLoc)[i];if(!x?.id)return;const L=artsOf(x.id),auto=printArt(x),cur=artId(x);
+  openDlg(`<h2>Artwork wählen</h2><p class="mut" style="margin:0">${esc(cname(x))}${x.s?` · ${esc(x.s)}`:''}. Gibt es im Set mehrere Artworks, wählst du hier das richtige. „Laut Set“ ist das Artwork, das zum gewählten Druck gespeichert ist.</p>
+  <div class="arts artsel">${L.map(a=>`<button type="button" class="art${a===cur?' on':''}" data-art="${a}"><img src="${thumbUrl(a)}" alt="" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"><span>${a===auto?'Laut Set':'Artwork '+(L.indexOf(a)+1)}</span></button>`).join('')}</div>
+  <div class="row"><span class="sp"></span><button value="x" formnovalidate>Abbrechen</button></div>`,null);
+  for(const bb of document.querySelectorAll('#dlgf [data-art]'))bb.onclick=()=>{$('#dlg').close();const a=+bb.dataset.art;editCards(curLoc,cs=>{const c=cs[i];if(!c)return;if(a===printArt(c))delete c.art;else c.art=a});drawLoc(true)}}
 function moveDlg(from,i){
   const e=locCards(from)[i];if(!e)return;const others=[...LOCS.entries()].filter(([id])=>id!==from).sort((a,b)=>a[1].name.localeCompare(b[1].name,'de'));
   if(!others.length){toast('Lege zuerst eine zweite Liste an');return}
@@ -482,7 +493,7 @@ function exportLoc(id){const l=LOCS.get(id),{main,extra,side,skip}=deckParts(id)
   $('#xydke').onclick=()=>copy(ydke,'YDKe-Code kopiert');$('#xpdf').onclick=()=>priceExport(id,'pdf');$('#xxls').onclick=()=>priceExport(id,'xlsx');$('#xtxt').onclick=()=>copy(txt,'Liste kopiert')}
 function autocomplete(inp,ul,pick,xtra){
   let res=[],sel=0;const show=()=>{ul.classList.toggle('hide',!res.length);ul.innerHTML=res.map((c,i)=>c.kind==='p'?`<li data-i="${i}" class="${i===sel?'on':''}"><span class="pico">📦</span><span>${esc(c.p[1])}<small class="mut" style="display:block;font-size:13px">Produkt · ${esc(c.p[2])}</small></span><span class="num eur">${c.p[3]!=null?esc(eur(c.p[3])):'kein Preis'}</span></li>`:c.kind==='z'?`<li data-i="${i}" class="${i===sel?'on':''}"><span class="pico">＋</span><span>„${esc(c.n)}“ als Zubehör hinzufügen<small class="mut" style="display:block;font-size:13px">z. B. Playmat, Sleeves, Deckbox, Münzen, Würfel – Preis trägst du selbst ein</small></span></li>`:`<li data-i="${i}" class="${i===sel?'on':''}"><img class="thumb" src="${thumbUrl(c.id)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"><i class="fr fr-${esc(c.f)}"></i><span>${esc(c.en)}${c.de?`<small class="mut" style="display:block;font-size:13px">${esc(c.de)}</small>`:''}</span><span class="num eur">${esc(eur(mkt(c.id)))}</span></li>`).join('')};
-  inp.oninput=()=>{res=search(inp.value,xtra?8:12);if(xtra){const v=inp.value.trim();res=[...res,...psearch(v).map(p=>({kind:'p',p}))];if(v.length>=2)res.push({kind:'z',n:v})}sel=0;show()};
+  inp.oninput=()=>{res=search(inp.value);if(xtra){const v=inp.value.trim();res=[...res,...psearch(v).map(p=>({kind:'p',p}))];if(v.length>=2)res.push({kind:'z',n:v})}sel=0;show()};
   inp.onkeydown=e=>{if(e.key==='ArrowDown'){sel=Math.min(sel+1,res.length-1);show();e.preventDefault()}else if(e.key==='ArrowUp'){sel=Math.max(sel-1,0);show();e.preventDefault()}else if(e.key==='Enter'&&res[sel]){e.preventDefault();pick(res[sel]);inp.value='';res=[];show()}else if(e.key==='Escape'){res=[];show()}};
   ul.onmousedown=e=>{const li=e.target.closest('li');if(li){e.preventDefault();pick(res[+li.dataset.i]);inp.value='';res=[];show();inp.focus()}};
   inp.onblur=()=>setTimeout(()=>{res=[];show()},150);
@@ -499,9 +510,9 @@ function vSuche(v){
     const SS={q:(a,b)=>b.q-a.q,v:(a,b)=>b.v-a.v,u:(a,b)=>b.v/b.q-a.v/a.q,n:(a,b)=>cname(a.e).localeCompare(cname(b.e),'de')};
     const tk=q.length<2?[]:q.split(' ').filter(Boolean);
     const H=allHoldings().filter(h=>{if(tk.length){const c=h.e.id&&card(h.e.id),full=norm(cname(h.e)).includes(q)||(c?.de&&norm(c.de).includes(q));if(!full){const w=hay(h);if(!tk.every(t=>w.includes(t)))return false}}
-      if(sR==='-'?!!h.e.ra:sR&&h.e.ra!==sR)return false;return !mn||h.v/h.q>=mn}).sort((a,b)=>(SS[sS]||SS.q)(a,b)||cname(a.e).localeCompare(cname(b.e),'de')||(a.e.ra||'~').localeCompare(b.e.ra||'~')).slice(0,300);
-    const not=q.length<2?[]:search(sQ,8).filter(c=>!H.some(h=>h.e.id===c.id)),notP=q.length<2?[]:psearch(sQ,6).filter(p=>!H.some(h=>+h.e.pr===p[0]));
-    $('#sres').innerHTML=(H.length?`<table class="stack"><thead><tr><th>Karte</th><th>Rarität</th><th class="num">Gesamt</th><th>Liegt in</th><th class="num">Wert</th></tr></thead><tbody>${H.map(h=>`<tr><td><span class="cn">${h.e.id?`<img class="thumb" src="${thumbUrl(h.e.id)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">`:''}${cellName({...h.e,s:'',ra:''})}</span></td><td data-l="Rarität">${h.e.ra?`<span class="rrow">${rarBadge(h.e.ra)}<span>${esc(h.e.ra)}<small class="mut" style="display:block">${esc(h.e.s||'')}</small></span></span>`:'<span class="mut">offen</span>'}</td><td class="num" data-l="Gesamt">${h.q}</td><td data-l="Liegt in">${h.locs.map(([lid,q])=>`<a href="#ort-${esc(lid)}">${esc(LOCS.get(lid)?.name)}</a> ×${q}`).join(', ')}</td><td class="num eur">${esc(eur(h.v))}</td></tr>`).join('')}</tbody></table>`:'<p class="mut">In der Sammlung nicht gefunden.</p>')+
+      if(sR==='-'?!!h.e.ra:sR&&h.e.ra!==sR)return false;return !mn||h.v/h.q>=mn}).sort((a,b)=>(SS[sS]||SS.q)(a,b)||cname(a.e).localeCompare(cname(b.e),'de')||(a.e.ra||'~').localeCompare(b.e.ra||'~'));
+    const not=q.length<2?[]:search(sQ).filter(c=>!H.some(h=>h.e.id===c.id)),notP=q.length<2?[]:psearch(sQ).filter(p=>!H.some(h=>+h.e.pr===p[0]));
+    $('#sres').innerHTML=(H.length?`<table class="stack"><thead><tr><th>Karte</th><th>Rarität</th><th class="num">Gesamt</th><th>Liegt in</th><th class="num">Wert</th></tr></thead><tbody>${H.map(h=>`<tr><td><span class="cn">${h.e.id?thumbImg(artId(h.e)):''}${cellName({...h.e,s:'',ra:''})}</span></td><td data-l="Rarität">${h.e.ra?`<span class="rrow">${rarBadge(h.e.ra)}<span>${esc(h.e.ra)}<small class="mut" style="display:block">${esc(h.e.s||'')}</small></span></span>`:'<span class="mut">offen</span>'}</td><td class="num" data-l="Gesamt">${h.q}</td><td data-l="Liegt in">${h.locs.map(([lid,q])=>`<a href="#ort-${esc(lid)}">${esc(LOCS.get(lid)?.name)}</a> ×${q}`).join(', ')}</td><td class="num eur">${esc(eur(h.v))}</td></tr>`).join('')}</tbody></table>`:'<p class="mut">In der Sammlung nicht gefunden.</p>')+
     (not.length||notP.length?`<h3 style="margin:24px 0 8px">Nicht in der Sammlung</h3><table><tbody>${not.map(c=>`<tr><td><span class="cn"><img class="thumb" src="${thumbUrl(c.id)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">${cellName({id:c.id})}</span></td><td class="num eur">${esc(eur(mkt(c.id)))}</td></tr>`).join('')}${notP.map(p=>`<tr><td><span class="cn"><span class="pico">📦</span><span>${esc(p[1])}<small>Produkt · ${esc(p[2])}</small></span></span></td><td class="num eur">${p[3]!=null?esc(eur(p[3])):'kein Preis'}</td></tr>`).join('')}</tbody></table>`:'')};
   draw();$('#sq').oninput=e=>{sQ=e.target.value;draw()};$('#ss').onchange=e=>{sS=e.target.value;draw()};$('#smin').oninput=e=>{sMin=e.target.value;draw()};$('#srar').onchange=e=>{sR=e.target.value;draw()};$('#sq').focus();
 }

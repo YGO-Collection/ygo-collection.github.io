@@ -1,14 +1,20 @@
 #!/usr/bin/env python3
 """Baut data/cards.json und data/prints.json aus YGOPRODeck und der Cardmarket-Preisliste.
 Laeuft taeglich als GitHub Action. Aufruf: python3 scripts/build_data.py [ausgabeordner]"""
-import json, sys, re, html, collections, urllib.request, os, time
+import json, sys, re, html, collections, urllib.request, urllib.parse, urllib.error, os, time
 OUT = sys.argv[1] if len(sys.argv) > 1 else 'data'
 UA = {'User-Agent': 'ygo-collection-tracker/1.0', 'Accept': 'application/json'}
 def get(url):
+    cache = os.environ.get('YGO_CACHE')  # nur lokal zum Testen
+    if cache:
+        f = os.path.join(cache, re.sub(r'[^A-Za-z0-9.]+', '_', url))
+        if os.path.exists(f): return json.load(open(f))
     for i in range(3):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=300) as r:
-                return json.load(r)
+                d = json.load(r)
+                if cache: json.dump(d, open(f, 'w'))
+                return d
         except Exception as e:
             print('Fehler', url, e, file=sys.stderr); time.sleep(10)
     sys.exit('Download fehlgeschlagen: ' + url)
@@ -20,6 +26,7 @@ pgj = get(CM + 'priceGuide/price_guide_3.json')
 pg = {p['idProduct']: p for p in pgj['priceGuides']}
 ps = get(CM + 'productList/products_singles_3.json')['products']
 pn = get(CM + 'productList/products_nonsingles_3.json')['products']
+sdate = {html.unescape(x['set_name']): x.get('tcg_date') or '' for x in get('https://db.ygoprodeck.com/api/v7/cardsets.php')}
 if len(en) < 10000 or len(pg) < 50000: sys.exit('Daten unvollstaendig, nichts geschrieben')
 
 # ---- cards.json: [id, en, de, guenstigster Cardmarket-Preis, Rahmen]
@@ -37,7 +44,12 @@ for c in en:
 # ---- prints.json: pro Karte [Set-Code, Raritaet, Set-Index, Cardmarket idProduct, Preistrend, exakt?]
 def nm(s): s = html.unescape(s).replace('""', '"'); return re.sub(r'[^a-z0-9]+', ' ', s.lower()).strip()
 cm = collections.defaultdict(lambda: collections.defaultdict(list))
-for p in ps: cm[p['idExpansion']][nm(p['name'])].append(p['idProduct'])
+emin = {}  # fruehestes Aufnahmedatum je Cardmarket-Expansion
+for p in ps:
+    cm[p['idExpansion']][nm(p['name'])].append(p['idProduct'])
+    d = (p.get('dateAdded') or '')[:10]
+    if d and d < emin.get(p['idExpansion'], '9999'): emin[p['idExpansion']] = d
+def yr(d): return int(d[:4]) + int(d[5:7]) / 12 if len(d) >= 7 else None
 ys = collections.defaultdict(set)
 for c in en:
     for s in c.get('card_sets') or []: ys[html.unescape(s['set_name'])].add(nm(c['name']))
@@ -47,8 +59,18 @@ for e, names in cm.items():
 setmap = {}
 for sname, names in ys.items():
     cnt = collections.Counter(e for n in names for e in inv.get(n, ()))
-    if not cnt: continue
-    e, ov = max(cnt.items(), key=lambda x: (x[1] / (len(names) + len(cm[x[0]]) - x[1]), -x[0]))  # deterministisch bei Gleichstand
+    # Mehrere Expansions koennen dieselben Karten enthalten (z. B. Legendary Collection 25th Anniversary 2023 und
+    # Legendary Collection Kaiba 2018). Unter denen, die das Set abdecken, gewinnt die zeitlich passende.
+    t = yr(sdate.get(sname, ''))
+    def gap(e):
+        d = emin.get(e, '')
+        if not t or not d: return 0
+        if d <= '2007-01-01': return max(0, t - 2008)  # Platzhalterdatum alter Cardmarket-Expansions
+        g = t - yr(d)
+        return 99 if g > 1 else abs(g)  # mehr als ein Jahr vor Erscheinen angelegt: anderes Set
+    cand = [(e, v) for e, v in cnt.items() if gap(e) < 99]
+    if not cand: continue
+    e, ov = max(cand, key=lambda x: (x[1] / len(names) >= .8, -round(gap(x[0])), x[1] / (len(names) + len(cm[x[0]]) - x[1]), -x[0]))  # deterministisch
     if ov / len(names) >= .8: setmap[sname] = e
 RANK = ['Common','Short Print','Super Short Print','Normal Parallel Rare','Rare','Super Parallel Rare','Super Rare','Ultra Parallel Rare','Ultra Rare','Gold Rare','Premium Gold Rare',"Ultra Rare (Pharaoh's Rare)",'Secret Rare','Prismatic Secret Rare','Ultimate Rare','Ghost Rare','Gold Secret Rare','Platinum Rare','Platinum Secret Rare',"Collector's Rare",'Starlight Rare','Quarter Century Secret Rare']
 rk = lambda r: RANK.index(r) if r in RANK else (0 if r.isdigit() else 9)
@@ -57,6 +79,26 @@ def price(pid):
     for k in ('trend', 'avg30', 'avg', 'low'):
         if g.get(k): return round(g[k], 2)
     return None
+# Artwork je Druck fuer Karten mit alternativen Artworks (YGOPRODeck cardsetsinfo liefert die Bild-ID des Drucks).
+# Bekannte Zuordnungen kommen aus der letzten Veroeffentlichung, abgefragt werden nur neue Set-Codes.
+arts = {}
+try:
+    with urllib.request.urlopen(urllib.request.Request('https://ygo-collection.github.io/data/arts.json', headers=UA), timeout=60) as r:
+        arts = json.load(r).get('a', {})
+except Exception as e: print('arts.json nicht geladen:', e, file=sys.stderr)
+imgs = {c['id']: {im['id'] for im in c.get('card_images', [])} for c in en if len(c.get('card_images', [])) > 1}
+todo = sorted({s['set_code'] for c in en if c['id'] in imgs for s in c.get('card_sets') or []} - set(arts))
+t0 = time.time()
+for code in todo[:3000]:
+    if time.time() - t0 > 900: break
+    try:
+        with urllib.request.urlopen(urllib.request.Request('https://db.ygoprodeck.com/api/v7/cardsetsinfo.php?setcode=' + urllib.parse.quote(code), headers=UA), timeout=30) as r:
+            arts[code] = int(json.load(r).get('id') or 0)
+    except urllib.error.HTTPError as e:
+        if e.code in (400, 404): arts[code] = 0
+    except Exception: pass
+    time.sleep(.08)
+print(f'Artworks: {len(todo)} neu abgefragt, {len(arts)} bekannt', file=sys.stderr)
 setnames, sidx, out = [], {}, {}
 for c in en:
     by = collections.defaultdict(list)
@@ -81,12 +123,16 @@ for c in en:
             key = (s['set_code'], s['set_rarity'])
             if key in seen: continue
             seen.add(key)
-            rows.append([s['set_code'], s['set_rarity'], sidx[sn], pid, price(pid) if pid else None, ex])
+            row = [s['set_code'], s['set_rarity'], sidx[sn], pid, price(pid) if pid else None, ex]
+            a = arts.get(s['set_code'])
+            if c['id'] in imgs and a in imgs[c['id']] and a != c['id']: row.append(a)  # abweichendes Artwork
+            rows.append(row)
     if rows: out[c['id']] = rows
 os.makedirs(OUT, exist_ok=True)
 stand = pgj.get('createdAt', '')[:10]
 json.dump({'v': stand, 'cards': cards, 'alt': alt}, open(os.path.join(OUT, 'cards.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
 json.dump({'v': stand, 'sets': setnames, 'p': out}, open(os.path.join(OUT, 'prints.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
+json.dump({'v': stand, 'a': arts}, open(os.path.join(OUT, 'arts.json'), 'w'), separators=(',', ':'))
 # ---- products.json: versiegelte Produkte [idProduct, Name, Kategorie, Preistrend]
 CAT = {'Yugioh Booster':'Booster','Yugioh Display':'Display','Yugioh Structure Deck':'Structure Deck','Yugioh Special Edition':'Special Edition','Yugioh Promo Products':'Promo','Yugioh Starter Deck':'Starter Deck','Yugioh Collector Tins':'Tin','Yugioh Lot':'Lot','Yugioh Event Tickets':'Event-Ticket'}
 # Set zum Produkt (ueber die Cardmarket-Expansion); bei Booster/Display/Lot ist der Inhalt zufaellig
