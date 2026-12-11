@@ -33,10 +33,11 @@ async function loadCards(){
     for(const [id,en,de,p,f] of j.cards){const c={id,en,de,p,f};CARDS.set(id,c);IDX.push([norm(en),norm(de),c]);NAMEMAP.set(norm(en),c);if(de)NAMEMAP.set(norm(de),c)}
   }catch(e){toast('Kartendaten konnten nicht geladen werden')}
   $('#prog').classList.add('hide');render();
-  try{const j=await (await fetch('data/prints.json',{cache:'no-cache'})).json();PRINTS=j.p;SETS=j.sets;printsV=j.v;updHeader();rerender()}catch(e){toast('Set-Daten konnten nicht geladen werden')}
+  try{const j=await (await fetch('data/prints.json',{cache:'no-cache'})).json();PRINTS=j.p;PCACHE.clear();SETS=j.sets;printsV=j.v;updHeader();rerender()}catch(e){toast('Set-Daten konnten nicht geladen werden')}
 }
 function rerender(){const h=route();if(h.startsWith('ort-'))drawLoc(false);else if(!document.querySelector('#view input:focus'))render()}
-const prints=id=>PRINTS[id]||PRINTS[ALT[id]]||[];
+const NORAR=/^(super )?short print$/i,PCACHE=new Map();
+const prints=id=>{const raw=PRINTS[id]||PRINTS[ALT[id]]||[];let c=PCACHE.get(raw);if(!c){c=raw.filter(r=>!NORAR.test(r[1]||''));PCACHE.set(raw,c)}return c};
 const prow=e=>e.s?prints(e.id).find(r=>r[0]===e.s&&r[1]===e.ra):null;
 const plabel=e=>e.s?e.s+' · '+(e.ra||''):'';
 const card=id=>CARDS.get(+id)||CARDS.get(+ALT[id]);
@@ -487,7 +488,7 @@ function vHilfe(v){
   <p><b>Orte</b> sind deine Decks, dein Staple Binder, die Kiste oder alles andere, wo Karten liegen. Jede Karte steht in genau einem Ort; mit „Verschieben“ wanderst du Karten z. B. vom Binder ins Deck.</p>
   <p><b>Karten eintragen:</b> einzeln über die Suche (deutsche und englische Namen) oder per „Liste einfügen“ (eine Karte pro Zeile oder .ydk-Inhalt).</p>
   <p><b>Versionen und Preise:</b> Pro Zeile wählst du Set-Code und Rarität. Der Preis ist dann der Cardmarket-Preistrend genau dieses Drucks (aus Cardmarkets täglicher Preisliste). Ohne Auswahl gilt die günstigste Version der Karte (über YGOPRODeck). Cardmarket unterscheidet nicht zwischen 1. Auflage und Unlimitiert, und wo ein Set eine Karte in mehreren Raritäten hat, ist die Zuordnung geschätzt (mit „≈“ markiert). Ein eigener Preis hat immer Vorrang. Der Wert wird automatisch aus Liste × Preis berechnet, ohne Inventur.</p>
-  <p><b>Raritäten:</b> ${['Common','Rare','Super Rare','Ultra Rare','Secret Rare','Ultimate Rare','Ghost Rare','Gold Rare','Platinum Secret Rare','Prismatic Secret Rare','Quarter Century Secret Rare','Starlight Rare',"Collector's Rare",'Starfoil Rare','Shatterfoil Rare','Mosaic Rare','Short Print'].map(x=>`<span style="white-space:nowrap;margin-right:10px">${rarBadge(x)}${x}</span>`).join(' ')}</p>
+  <p><b>Raritäten:</b> ${['Common','Rare','Super Rare','Ultra Rare','Secret Rare','Ultimate Rare','Ghost Rare','Gold Rare','Platinum Secret Rare','Prismatic Secret Rare','Quarter Century Secret Rare','Starlight Rare',"Collector's Rare",'Starfoil Rare','Shatterfoil Rare','Mosaic Rare'].map(x=>`<span style="white-space:nowrap;margin-right:10px">${rarBadge(x)}${x}</span>`).join(' ')}</p>
   <p><b>Zustand &amp; Sprache:</b> In der Deckliste kannst du pro Zeile Sprache und Zustand wählen. Unter „Decks &amp; Orte → Zustand &amp; Sprache“ legst du fest, wie viel Prozent das vom Cardmarket-Preis abweicht. Cardmarket liefert kostenlos keine Preise pro Sprache/Zustand, deshalb ist das eine Schätzung.</p>
   <p><b>Wertverlauf:</b> Einmal pro Tag, an dem jemand die Seite öffnet, wird der Gesamtwert gespeichert und oben als Kurve gezeigt. In einem Deck zeigt die Kurve nur den Wert dieses Decks (ab dem 11.12.2026 aufgezeichnet).</p>
   <p><b>Mitglieder:</b> Wer die App nutzen soll, wird vom Besitzer unter „Mitglieder“ mit seiner E-Mail-Adresse freigeschaltet, als <i>Bearbeiter</i> oder <i>Leser</i>. Beim ersten Besuch erstellt jede Person mit dieser Adresse ein Konto mit eigenem Passwort.</p>
