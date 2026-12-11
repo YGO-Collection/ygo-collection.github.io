@@ -88,8 +88,16 @@ function updHeader(){
 }
 const fmtD=d=>{const [y,m,dd]=String(d).slice(0,10).split('-');return dd?`${dd}.${m}.${y}`:d};
 const svg=$('#chart');
+function chartPts(){
+  const id=curLoc&&LOCS.has(curLoc)?curLoc:null;
+  if(!id)return HIST.slice(-120);
+  const pts=HIST.filter(h=>h.kinds&&h.kinds._l&&h.kinds._l[id]!=null&&h.d<today()).map(h=>({d:h.d,total:+h.kinds._l[id]}));
+  pts.push({d:today(),total:Math.round(locVal(id)*100)/100});return pts.slice(-120);
+}
 function drawChart(){
-  const W=svg.clientWidth,H=svg.clientHeight;const pts=HIST.slice(-120);
+  const W=svg.clientWidth,H=svg.clientHeight;const pts=chartPts(),l=curLoc&&LOCS.get(curLoc);
+  const cap=$('#figcap');if(cap){cap.textContent=l?'Wertverlauf: '+l.name:'';cap.classList.toggle('hide',!l)}
+  $('#figempty').textContent=l?`Der Wertverlauf von „${l.name}“ erscheint hier, sobald an mehreren Tagen Werte für dieses Deck gespeichert wurden.`:'Der Wertverlauf erscheint hier, sobald an mehreren Tagen Werte gespeichert wurden.';
   $('#figempty').classList.toggle('hide',pts.length>1);if(pts.length<2||!W){svg.innerHTML='';return}
   const vs=pts.map(p=>p.total),lo=Math.min(...vs)*.97,hi=Math.max(...vs)*1.02||1,pad=8,L=W<520?8:60;
   const x=i=>L+(W-L-pad)*i/(pts.length-1),y=v=>pad+(H-28-pad)*(1-(v-lo)/(hi-lo||1));
@@ -107,8 +115,11 @@ let histT;
 function snapHist(){
   clearTimeout(histT);histT=setTimeout(async()=>{
     if(!sb||!canWrite||!locsReady||!histReady||!CARDS.size)return;const t=totals(),d=today();
-    const cur=HIST.find(h=>h.d===d);if(cur&&Math.abs(cur.total-t.v)<0.01&&cur.n===t.n)return;
-    await sb.from('hist').upsert({d,total:t.v,n:t.n,kinds:t.kinds,locs:LOCS.size});loadHist();
+    const lv={};for(const id of LOCS.keys())lv[id]=Math.round(locVal(id)*100)/100;
+    const cur=HIST.find(h=>h.d===d),ol=cur?.kinds?._l||{};
+    const same=cur&&Math.abs(cur.total-t.v)<0.01&&cur.n===t.n&&Object.keys(lv).length===Object.keys(ol).length&&Object.keys(lv).every(k=>Math.abs((ol[k]??-1)-lv[k])<0.01);
+    if(same)return;
+    await sb.from('hist').upsert({d,total:t.v,n:t.n,kinds:{...t.kinds,_l:lv},locs:LOCS.size});loadHist();
   },4000);
 }
 let histReady=false;
@@ -261,7 +272,7 @@ const GRPS=[['main','Main Deck','m','Monster'],['main','Main Deck','S','Zauber']
 const grpOf=e=>{const f=(e.id&&card(e.id)?.f)||'';if(f==='S'||f==='T')return f;if(f==='l')return 'l';if(/^[fsx]/.test(f))return f[0];if(/^[ner]/.test(f))return 'm';return 'o'};
 function vOrt(v,id){
   const l=LOCS.get(id);if(!l){v.innerHTML='<p>Diesen Ort gibt es nicht (mehr). <a href="#orte">Zurück</a></p>';return}
-  curLoc=id;
+  curLoc=id;setTimeout(drawChart);
   v.innerHTML=`<p><a href="#orte">← Alle Decks &amp; Orte</a></p>
   <div class="row" style="margin-bottom:6px"><i class="fr" style="height:34px;background:${esc(locCol(id,l))}"></i><h2 style="margin:0">${esc(l.name)}</h2><span class="tag" style="--k:${esc(locCol(id,l))}">${esc(KINDS[l.kind]||'')}</span><span class="sp"></span><button class="ghost rw" id="artb">Hintergrund</button><button class="ghost rw" id="edl">Bearbeiten</button></div>
   ${l.note?`<p class="mut" style="margin:0 0 6px">${esc(l.note)}</p>`:''}
@@ -392,7 +403,7 @@ function vHilfe(v){
   <p><b>Orte</b> sind deine Decks, dein Staple Binder, die Kiste oder alles andere, wo Karten liegen. Jede Karte steht in genau einem Ort; mit „Verschieben“ wanderst du Karten z. B. vom Binder ins Deck.</p>
   <p><b>Karten eintragen:</b> einzeln über die Suche (deutsche und englische Namen) oder per „Liste einfügen“ (eine Karte pro Zeile oder .ydk-Inhalt).</p>
   <p><b>Versionen und Preise:</b> Pro Zeile wählst du Set-Code und Rarität. Der Preis ist dann der Cardmarket-Preistrend genau dieses Drucks (aus Cardmarkets täglicher Preisliste). Ohne Auswahl gilt die günstigste Version der Karte (über YGOPRODeck). Cardmarket unterscheidet nicht zwischen 1. Auflage und Unlimitiert, und wo ein Set eine Karte in mehreren Raritäten hat, ist die Zuordnung geschätzt (mit „≈“ markiert). Ein eigener Preis hat immer Vorrang. Der Wert wird automatisch aus Liste × Preis berechnet, ohne Inventur.</p>
-  <p><b>Wertverlauf:</b> Einmal pro Tag, an dem jemand die Seite öffnet, wird der Gesamtwert gespeichert und oben als Kurve gezeigt.</p>
+  <p><b>Wertverlauf:</b> Einmal pro Tag, an dem jemand die Seite öffnet, wird der Gesamtwert gespeichert und oben als Kurve gezeigt. In einem Deck zeigt die Kurve nur den Wert dieses Decks (ab dem 11.12.2026 aufgezeichnet).</p>
   <p><b>Mitglieder:</b> Wer die App nutzen soll, wird vom Besitzer unter „Mitglieder“ mit seiner E-Mail-Adresse freigeschaltet, als <i>Bearbeiter</i> oder <i>Leser</i>. Beim ersten Besuch erstellt jede Person mit dieser Adresse ein Konto mit eigenem Passwort.</p>
   <p><b>Als App installieren:</b> Am Handy im Browser-Menü „Zum Startbildschirm hinzufügen“ wählen, am PC im Chrome/Edge-Adressfeld auf das Installieren-Symbol klicken.</p>
   <p class="mut">Kartendaten: YGOPRODeck, Stand ${esc(fmtD(cardsV))}. Cardmarket-Preisliste: Stand ${esc(fmtD(printsV))}, wird jeden Morgen automatisch aktualisiert.</p></div>`;
@@ -427,7 +438,7 @@ function designDlg(){
     $('#dreset').onclick=()=>{UI={};saveUI();draw()}};
   openDlg('',null);draw()}
 applyUI();
-addEventListener('hashchange',()=>{curLoc=null;render();scrollTo(0,0)});
+addEventListener('hashchange',()=>{curLoc=null;render();drawChart();scrollTo(0,0)});
 render();loadCards();
 function setRole(r){ROLE=r;canWrite=r==='owner'||r==='editor';document.body.classList.toggle('ro',!canWrite);
   $('#navm').classList.toggle('hide',r!=='owner');$('#who').innerHTML=SESSION?`<span>${esc(uname())} · ${esc({owner:'Besitzer',editor:'Bearbeiter',viewer:'Leser'}[r]||'kein Zugriff')}</span><button id="dsg">Design</button><button id="acc">Konto</button>`:'';
