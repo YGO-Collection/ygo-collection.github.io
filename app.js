@@ -93,11 +93,11 @@ function drawChart(){
   const vs=pts.map(p=>p.total),lo=Math.min(...vs)*.97,hi=Math.max(...vs)*1.02||1,pad=8,L=W<520?8:60;
   const x=i=>L+(W-L-pad)*i/(pts.length-1),y=v=>pad+(H-28-pad)*(1-(v-lo)/(hi-lo||1));
   const d=pts.map((p,i)=>(i?'L':'M')+x(i).toFixed(1)+' '+y(p.total).toFixed(1)).join('');
-  let g='';if(W>=520)for(const v of [lo,(lo+hi)/2,hi])g+=`<text x="${L-8}" y="${y(v)+4}" text-anchor="end" fill="#a796c2" font-size="12">${esc(Math.round(v).toLocaleString('de-DE'))} €</text><line x1="${L}" x2="${W-pad}" y1="${y(v)}" y2="${y(v)}" stroke="#ffffff14"/>`;
-  svg.innerHTML=`<defs><linearGradient id="gf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e2ad2a" stop-opacity=".35"/><stop offset="1" stop-color="#e2ad2a" stop-opacity="0"/></linearGradient></defs>${g}
-  <path d="${d}L${x(pts.length-1)} ${H-28}L${L} ${H-28}Z" fill="url(#gf)"/><path d="${d}" fill="none" stroke="#e2ad2a" stroke-width="2.5" stroke-linejoin="round"/>
-  <circle cx="${x(pts.length-1)}" cy="${y(vs.at(-1))}" r="4.5" fill="#e2ad2a"/>
-  <text x="${L}" y="${H-8}" fill="#a796c2" font-size="12">${esc(fmtD(pts[0].d))}</text><text x="${W-pad}" y="${H-8}" text-anchor="end" fill="#a796c2" font-size="12">${esc(fmtD(pts.at(-1).d))}</text>`;
+  let g='';if(W>=520)for(const v of [lo,(lo+hi)/2,hi])g+=`<text x="${L-8}" y="${y(v)+4}" text-anchor="end" style="fill:var(--band-mut)" font-size="12">${esc(Math.round(v).toLocaleString('de-DE'))} €</text><line x1="${L}" x2="${W-pad}" y1="${y(v)}" y2="${y(v)}" style="stroke:var(--band-line)"/>`;
+  svg.innerHTML=`<defs><linearGradient id="gf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--gold)" stop-opacity=".35"/><stop offset="1" style="stop-color:var(--gold)" stop-opacity="0"/></linearGradient></defs>${g}
+  <path d="${d}L${x(pts.length-1)} ${H-28}L${L} ${H-28}Z" fill="url(#gf)"/><path d="${d}" fill="none" style="stroke:var(--gold)" stroke-width="2.5" stroke-linejoin="round"/>
+  <circle cx="${x(pts.length-1)}" cy="${y(vs.at(-1))}" r="4.5" style="fill:var(--gold)"/>
+  <text x="${L}" y="${H-8}" style="fill:var(--band-mut)" font-size="12">${esc(fmtD(pts[0].d))}</text><text x="${W-pad}" y="${H-8}" text-anchor="end" style="fill:var(--band-mut)" font-size="12">${esc(fmtD(pts.at(-1).d))}</text>`;
 }
 const chartRO=new ResizeObserver(drawChart);chartRO.observe(svg);
 
@@ -327,12 +327,36 @@ function openDlg(html,onOk){const d=$('#dlg'),f=$('#dlgf');f.innerHTML=html;d.re
   f.onsubmit=e=>{const sv=e.submitter?.value;if(sv==='ok'){e.preventDefault();if(!f.reportValidity())return;d.close();onOk&&onOk(f)}};d.showModal();f.querySelector('input,textarea')?.focus()}
 
 /* ---------- boot ---------- */
-for(const k in KINDS)document.documentElement.style.setProperty('--k-'+k,{deck:'#d9773a',binder:'#1f9e8a',box:'#b5407e',other:'#8a8a8a'}[k]);
+/* ---------- Design ---------- */
+const SKINS=[['violett','Violett','radial-gradient(120% 140% at 85% 0%,#3d2a5c,#160f1f)','#e2ad2a'],['nacht','Mitternacht','radial-gradient(90% 120% at 90% 0%,#0e3a5c,#070d18)','#38bdf8'],['pharao','Pharao','linear-gradient(170deg,#2a2015,#17120c)','#d9a521'],['klar','Klar','#ffffff','#2563eb'],['neon','Neon','linear-gradient(120deg,#2e0b3d,#052a33)','linear-gradient(90deg,#f0abfc,#5eead4)']];
+const KDEF={deck:'#d9773a',binder:'#1f9e8a',box:'#b5407e',other:'#8a8a8a'};
+const PAL=['#e5484d','#f76b15','#d9773a','#f5c518','#a3c13a','#30a46c','#1f9e8a','#12a5c4','#3e8ef7','#6e56cf','#8e4ec6','#b5407e','#e93d82','#8d6e52','#8a8a8a','#3a3f4b'];
+let UI={};try{UI=JSON.parse(localStorage.getItem('ygo-ui')||'{}')}catch(e){}
+function applyUI(){const r=document.documentElement;r.dataset.skin=UI.skin||'violett';if(UI.mode)r.dataset.theme=UI.mode;else delete r.dataset.theme;
+  for(const k in KDEF)r.style.setProperty('--k-'+k,(UI.kc||{})[k]||KDEF[k]);
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content',getComputedStyle(r).getPropertyValue('--band').trim()||'#241a30')}
+function saveUI(){localStorage.setItem('ygo-ui',JSON.stringify(UI));applyUI();if(typeof drawChart==='function')drawChart()}
+function designDlg(){
+  const all=q=>[...document.querySelectorAll(q)];
+  const draw=()=>{$('#dlgf').innerHTML=`<h2>Design</h2>
+  <div class="skins">${SKINS.map(([k,n,bg,g])=>`<button type="button" class="skin${(UI.skin||'violett')===k?' on':''}" data-skin="${k}"><i style="background:${bg};--sw-g:${g}"></i>${n}</button>`).join('')}</div>
+  <label>Hell oder dunkel<select id="dmode"><option value="">Wie das Gerät</option><option value="light"${UI.mode==='light'?' selected':''}>Hell</option><option value="dark"${UI.mode==='dark'?' selected':''}>Dunkel</option></select></label>
+  <p class="mut" style="margin:0;font-size:14px">Mitternacht und Neon sind immer dunkel, Pharao immer hell. Die Auswahl gilt für dieses Gerät.</p>
+  <h3 style="margin-top:8px">Farben der Kategorien</h3>
+  ${Object.entries(KINDS).map(([k,n])=>{const cur=(UI.kc||{})[k]||KDEF[k];return `<div class="kc"><span class="cn"><i class="fr k-${k}" style="height:22px"></i>${n}</span><div class="pal">${PAL.map(c=>`<button type="button" aria-label="${c}" data-k="${k}" data-c="${c}" style="--c:${c}" class="${c===cur?'on':''}"></button>`).join('')}<input type="color" data-k="${k}" value="${cur}" title="Eigene Farbe"></div></div>`}).join('')}
+  <div class="row"><button type="button" class="ghost" id="dreset">Zurücksetzen</button><span class="sp"></span><button class="pri" value="x" formnovalidate>Fertig</button></div>`;
+    for(const b of all('#dlgf .skin'))b.onclick=()=>{UI.skin=b.dataset.skin;saveUI();draw()};
+    $('#dmode').onchange=e=>{UI.mode=e.target.value;saveUI()};
+    for(const b of all('#dlgf .pal button'))b.onclick=()=>{UI.kc={...(UI.kc||{}),[b.dataset.k]:b.dataset.c};saveUI();draw()};
+    for(const i of all('#dlgf .pal input'))i.onchange=()=>{UI.kc={...(UI.kc||{}),[i.dataset.k]:i.value};saveUI();draw()};
+    $('#dreset').onclick=()=>{UI={};saveUI();draw()}};
+  openDlg('',null);draw()}
+applyUI();
 addEventListener('hashchange',()=>{curLoc=null;render();scrollTo(0,0)});
 render();loadCards();
 function setRole(r){ROLE=r;canWrite=r==='owner'||r==='editor';document.body.classList.toggle('ro',!canWrite);
-  $('#navm').classList.toggle('hide',r!=='owner');$('#who').innerHTML=SESSION?`<span>${esc(SESSION.user.email)} · ${esc({owner:'Besitzer',editor:'Bearbeiter',viewer:'Leser'}[r]||'kein Zugriff')}</span><button id="pwc">Passwort ändern</button><button id="out">Abmelden</button>`:'';
-  if(SESSION)$('#pwc').onclick=pwDlg;if(SESSION)$('#out').onclick=async()=>{await sb.auth.signOut();location.reload()}}
+  $('#navm').classList.toggle('hide',r!=='owner');$('#who').innerHTML=SESSION?`<span>${esc(SESSION.user.email)} · ${esc({owner:'Besitzer',editor:'Bearbeiter',viewer:'Leser'}[r]||'kein Zugriff')}</span><button id="dsg">Design</button><button id="pwc">Passwort ändern</button><button id="out">Abmelden</button>`:'';
+  if(SESSION){$('#pwc').onclick=pwDlg;$('#dsg').onclick=designDlg}if(SESSION)$('#out').onclick=async()=>{await sb.auth.signOut();location.reload()}}
 async function loadHist(){const {data}=await sb.from('hist').select('*').order('d');if(data){HIST=data.map(x=>({...x,total:+x.total}));histReady=true;updHeader()}}
 async function loadMembers(){const {data}=await sb.from('members').select('*').order('email');MEMBERS=data||[]}
 async function start(){
