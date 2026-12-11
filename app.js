@@ -176,7 +176,7 @@ function vUebersicht(v){
   const mx=Math.max(...Object.values(t.kinds),1);
   v.innerHTML=`  ${LOCS.size?'':`<div class="note">Noch keine Decks angelegt. Starte unter <a href="#orte">Decks &amp; Sammlung</a> mit deinem ersten Deck, deinem Staple Binder oder der Kiste und füge Karten einzeln oder als Liste ein.</div>`}
   <div class="kpis"><div class="kpi"><span>Gesamtwert</span><b class="eur">${esc(eur(t.v))}</b></div><div class="kpi"><span>Karten</span><b>${t.n.toLocaleString('de-DE')}</b></div><div class="kpi"><span>Verschiedene Karten</span><b>${H.length.toLocaleString('de-DE')}</b></div><div class="kpi"><span>Listen</span><b>${LOCS.size}</b></div></div>
-  <div class="grid2"><section><h2>Wert nach Typ</h2>${Object.entries(KINDS).map(([k,n])=>`<div class="bar"><span>${n}</span><i style="width:${Math.max(.5,t.kinds[k]/mx*100).toFixed(1)}%;background:var(--k-${k})"></i><span class="num eur">${esc(eur(t.kinds[k]))}</span></div>`).join('')}
+  <div class="grid2"><section><h2>Wert nach Tag</h2>${Object.entries(KINDS).map(([k,n])=>`<div class="bar"><span>${n}</span><i style="width:${Math.max(.5,t.kinds[k]/mx*100).toFixed(1)}%;background:var(--k-${k})"></i><span class="num eur">${esc(eur(t.kinds[k]))}</span></div>`).join('')}
   <h2 style="margin-top:28px">Wertvollste Listen</h2><table><tbody>${tl.map(([id,val])=>`<tr class="click" data-go="ort-${esc(id)}"><td><span class="cn"><i class="fr" style="background:${esc(locCol(id))}"></i>${esc(LOCS.get(id).name)}</span></td><td class="num eur">${esc(eur(val))}</td></tr>`).join('')||'<tr><td class="mut">Noch leer</td></tr>'}</tbody></table></section>
   <section><h2>Wertvollste Karten</h2><table class="stack"><thead><tr><th>Karte</th><th class="num">Anz.</th><th class="num">Stück</th><th class="num">Summe</th></tr></thead><tbody>${top.map(h=>`<tr class="click" data-find="${esc(cname(h.e))}"><td>${cellName(h.e)}</td><td class="num">${h.q}</td><td class="num">${esc(eur(unit(h.e)))}</td><td class="num eur">${esc(eur(h.v))}</td></tr>`).join('')||'<tr><td class="mut">Noch leer</td></tr>'}</tbody></table></section></div>`;
 }
@@ -218,8 +218,8 @@ let oF={q:'',k:'',s:'name',f:'',c:false,g:true};
 function deckCnt(id){const c={MD:0,ED:0,SD:0,X:0};for(const e of locCards(id)){const q=+e.q||0,g=grpOf(e);if(g==='D')c.SD+=q;else if(/^[mST]$/.test(g))c.MD+=q;else if(/^[fsxl]$/.test(g))c.ED+=q;else c.X+=q}return c}
 function cntLabel(id,l){if(l.kind!=='deck')return `${locCount(id)} Karten`;const c=deckCnt(id),p=[];for(const k of ['MD','ED','SD'])if(c[k])p.push(`<span><b>${k}</b> ${c[k]}</span>`);return p.length?`<span class="dstk">${p.join('')}</span>`:'leer'}
 function vOrte(v){
-  v.innerHTML=`<div class="row" style="margin-bottom:16px"><h2 style="margin:0">Decks &amp; Sammlung</h2><span class="sp"></span><label class="btn rw" style="display:inline-flex;align-items:center;cursor:pointer">Excel-Import<input type="file" id="ximp" accept=".xlsx,.csv,.txt,.ydk" multiple style="display:none"></label><button class="rw" id="adjb">Zustand &amp; Sprache</button><button class="rw" id="kinds">Typen</button><button class="pri rw" id="newloc">Neu anlegen</button></div>
-  <div class="row" style="margin-bottom:16px"><input id="oq" placeholder="Suchen…" style="flex:2 1 200px" value="${esc(oF.q)}"><select id="ok" style="flex:1 1 140px"><option value="">Alle Typen</option>${Object.entries(KINDS).map(([k,n])=>`<option value="${k}"${oF.k===k?' selected':''}>${n}</option>`).join('')}</select><select id="of" style="flex:1 1 140px">${[['','Alle'],['full','Mit Karten'],['empty','Leer'],['nover','Mit Karten ohne Version']].map(([k,n])=>`<option value="${k}"${oF.f===k?' selected':''}>${n}</option>`).join('')}</select><select id="os" style="flex:1 1 140px">${[['name','Name A–Z'],['name-','Name Z–A'],['val','Wert absteigend'],['val-','Wert aufsteigend'],['cnt','Meiste Karten'],['cnt-','Wenigste Karten'],['upd','Zuletzt geändert'],['kind','Nach Typ']].map(([k,n])=>`<option value="${k}"${oF.s===k?' selected':''}>${n}</option>`).join('')}</select><label class="row" style="gap:6px;flex:0 0 auto;font-size:15px"><input type="checkbox" id="oc" style="width:auto;min-height:auto"${oF.c?' checked':''}> auch Karten durchsuchen</label><label class="row" style="gap:6px;flex:0 0 auto;font-size:15px"><input type="checkbox" id="og" style="width:auto;min-height:auto"${oF.g?' checked':''}> nach Typ gruppieren</label></div><div id="locs"></div>`;
+  v.innerHTML=`<div class="row" style="margin-bottom:16px"><h2 style="margin:0">Decks &amp; Sammlung</h2><span class="sp"></span><label class="btn rw" style="display:inline-flex;align-items:center;cursor:pointer">Excel-Import<input type="file" id="ximp" accept=".xlsx,.csv,.txt,.ydk" multiple style="display:none"></label><button class="rw" id="adjb">Zustand &amp; Sprache</button><button class="rw" id="kinds">Tags</button><button class="pri rw" id="newloc">Neu anlegen</button></div>
+  <div class="row" style="margin-bottom:16px"><input id="oq" placeholder="Suchen…" style="flex:2 1 200px" value="${esc(oF.q)}"><select id="ok" style="flex:1 1 140px"><option value="">Alle Tags</option>${Object.entries(KINDS).map(([k,n])=>`<option value="${k}"${oF.k===k?' selected':''}>${n}</option>`).join('')}</select><select id="of" style="flex:1 1 140px">${[['','Alle'],['full','Mit Karten'],['empty','Leer'],['nover','Mit Karten ohne Version']].map(([k,n])=>`<option value="${k}"${oF.f===k?' selected':''}>${n}</option>`).join('')}</select><select id="os" style="flex:1 1 140px">${[['name','Name A–Z'],['name-','Name Z–A'],['val','Wert absteigend'],['val-','Wert aufsteigend'],['cnt','Meiste Karten'],['cnt-','Wenigste Karten'],['upd','Zuletzt geändert'],['kind','Nach Tag']].map(([k,n])=>`<option value="${k}"${oF.s===k?' selected':''}>${n}</option>`).join('')}</select><label class="row" style="gap:6px;flex:0 0 auto;font-size:15px"><input type="checkbox" id="oc" style="width:auto;min-height:auto"${oF.c?' checked':''}> auch Karten durchsuchen</label><label class="row" style="gap:6px;flex:0 0 auto;font-size:15px"><input type="checkbox" id="og" style="width:auto;min-height:auto"${oF.g?' checked':''}> nach Tag gruppieren</label></div><div id="locs"></div>`;
   const draw=()=>{const q=norm(oF.q);
     const hasCard=l=>(l.cards||[]).some(e=>{const c=e.id&&card(e.id);return norm(cname(e)).includes(q)||(c?.de&&norm(c.de).includes(q))});
     let L=[...LOCS.entries()].filter(([id,l])=>(!oF.k||l.kind===oF.k)&&(!q||norm(l.name+' '+(l.note||'')).includes(q)||(oF.c&&hasCard(l)))
@@ -239,7 +239,7 @@ function vOrte(v){
 function locDialog(id){
   const l=id?LOCS.get(id):{name:'',kind:'deck',note:''};
   openDlg(`<h2>${id?'Bearbeiten':'Neu anlegen'}</h2><label>Name<input name="name" required value="${esc(l.name)}" placeholder="z. B. Snake-Eye Fire King"></label>
-  <label>Typ<select name="kind">${Object.entries(KINDS).map(([k,n])=>`<option value="${k}"${l.kind===k?' selected':''}>${n}</option>`).join('')}</select></label>
+  <label>Tag<select name="kind">${Object.entries(KINDS).map(([k,n])=>`<option value="${k}"${l.kind===k?' selected':''}>${n}</option>`).join('')}</select></label>
   <label>Notiz<input name="note" value="${esc(l.note||'')}" placeholder="z. B. Deckbox rot, Regal 2"></label>
   <div><div style="margin-bottom:6px">Farbe</div><div class="pal" id="lcol"><button type="button" class="auto${!(l.color||LC[id])?' on':''}" data-c="" title="Farbe der Kategorie" style="--c:var(--k-${esc(l.kind)})">A</button>${PAL.map(c=>`<button type="button" aria-label="${c}" data-c="${c}" style="--c:${c}" class="${(l.color||LC[id])===c?'on':''}"></button>`).join('')}<input type="color" data-c="x" value="${esc((l.color||LC[id]||'').startsWith('#')?(l.color||LC[id]):'#d9773a')}" title="Eigene Farbe"></div><input type="hidden" name="color" value="${esc(l.color||LC[id]||'')}"></div>
   <div class="row">${id?'<button type="button" class="ghost" id="del" style="color:var(--bad)">Löschen</button>':''}<span class="sp"></span><button value="x" formnovalidate>Abbrechen</button><button class="pri" value="ok">Speichern</button></div>`,
@@ -274,7 +274,7 @@ function importReview(decks){// decks:[{name,lines:[{q,name,cands,sure}]}]
     <div class="ac" style="margin-top:4px"><input data-f="s" placeholder="Andere Karte suchen…" autocomplete="off"><ul class="hide"></ul></div></td></tr>`};
   const total=decks.reduce((a,k)=>a+k.lines.length,0),unsure=decks.reduce((a,k)=>a+k.lines.filter(l=>!l.sure).length,0);
   openDlg(`<h2>Import prüfen</h2><p style="margin:0">${decks.length} ${decks.length===1?'Datei':'Dateien'}, ${total} Zeilen. <b>${total-unsure}</b> sicher erkannt, <b style="color:var(--gold-ink)">${unsure}</b> bitte prüfen (markiert). Was du hier änderst, merkt sich die App für spätere Importe.</p>
-  ${decks.map((k,di)=>`<section class="impd"><div class="row"><label style="flex:1 1 240px">Deckname<input data-dn="${di}" value="${esc(k.name)}"></label><label style="flex:0 1 160px">Typ<select data-dk="${di}">${Object.entries(KINDS).map(([kk,n])=>`<option value="${kk}"${kk==='deck'?' selected':''}>${n}</option>`).join('')}</select></label></div>
+  ${decks.map((k,di)=>`<section class="impd"><div class="row"><label style="flex:1 1 240px">Deckname<input data-dn="${di}" value="${esc(k.name)}"></label><label style="flex:0 1 160px">Tag<select data-dk="${di}">${Object.entries(KINDS).map(([kk,n])=>`<option value="${kk}"${kk==='deck'?' selected':''}>${n}</option>`).join('')}</select></label></div>
     <table class="imp"><tbody>${k.lines.map((l,li)=>l.sure?'':row(di,li,l)).join('')}</tbody></table>
     ${k.lines.some(l=>l.sure)?`<details><summary>${k.lines.filter(l=>l.sure).length} sicher erkannte Zeilen anzeigen</summary><table class="imp"><tbody>${k.lines.map((l,li)=>l.sure?row(di,li,l):'').join('')}</tbody></table></details>`:''}</section>`).join('')}
   <div class="row"><span class="sp"></span><button value="x" formnovalidate>Abbrechen</button><button class="pri" value="ok">${decks.length===1?'Deck anlegen':decks.length+' Decks anlegen'}</button></div>`,async f=>{
@@ -623,18 +623,18 @@ function adjDlg(){
   {const d=$('#dlg');d.classList.add('wide');d.addEventListener('close',()=>d.classList.remove('wide'),{once:true})}}
 function kindsDlg(){
   const used=k=>[...LOCS.values()].filter(l=>l.kind===k).length;
-  const draw=()=>{$('#dlgf').innerHTML=`<h2>Typen</h2>
-  ${SETTINGS_OK===false?'<div class="note">Für eigene Typen muss einmal die Datei <b>supabase/erweiterung.sql</b> im Supabase SQL-Editor ausgeführt werden.</div>':''}
-  <p class="mut" style="margin:0;font-size:14px">Mit den Pfeilen legst du die Reihenfolge fest. So werden die Typen in „Decks &amp; Sammlung“ angezeigt.</p>
+  const draw=()=>{$('#dlgf').innerHTML=`<h2>Tags</h2>
+  ${SETTINGS_OK===false?'<div class="note">Für eigene Tags muss einmal die Datei <b>supabase/erweiterung.sql</b> im Supabase SQL-Editor ausgeführt werden.</div>':''}
+  <p class="mut" style="margin:0;font-size:14px">Mit den Pfeilen legst du die Reihenfolge fest. So werden die Tags in „Decks &amp; Sammlung“ angezeigt.</p>
   <table><tbody>${Object.entries(KINDS).map(([k,n],ix,arr)=>{const c=CUSTOMK.find(x=>x.k===k);return `<tr><td style="white-space:nowrap;width:1%"><button type="button" class="ghost sm" data-mv="${k}" data-d="-1" aria-label="Nach oben"${ix?'':' disabled'}>↑</button><button type="button" class="ghost sm" data-mv="${k}" data-d="1" aria-label="Nach unten"${ix<arr.length-1?'':' disabled'}>↓</button></td><td><span class="cn"><i class="fr" style="background:var(--k-${k})"></i>${esc(n)}</span></td><td class="mut num">${used(k)} Listen</td><td class="num"><button type="button" class="ghost sm" data-ren="${k}">Umbenennen</button><button type="button" class="ghost sm" data-del="${k}" style="color:var(--bad)">Löschen</button></td></tr>`}).join('')}</tbody></table>${KB.h?.length?`<p class="mut" style="font-size:14px;margin:0">Gelöschte Standardtypen: ${KB.h.map(k=>esc(KBASE[k]||'Sonstiges')).join(', ')} <button type="button" class="ghost sm" id="kres">wiederherstellen</button></p>`:''}
-  <h3>Neuer Typ</h3>
+  <h3>Neuer Tag</h3>
   <div class="row"><input id="kn" maxlength="30" placeholder="z. B. Sammelmappe, Verkauf, Tauschordner" style="flex:1 1 220px"><button type="button" class="pri" id="kadd">Hinzufügen</button></div>
   <div class="pal" id="kpal">${PAL.map((c,i)=>`<button type="button" aria-label="${c}" data-c="${c}" style="--c:${c}" class="${i===9?'on':''}"></button>`).join('')}</div>
-  <p class="mut" style="margin:0;font-size:14px">Die Farbe kannst du später unter „Design“ ändern. Typen gelten für alle Mitglieder.</p>
+  <p class="mut" style="margin:0;font-size:14px">Die Farbe kannst du später unter „Design“ ändern. Tags gelten für alle Mitglieder.</p>
   <div class="row"><span class="sp"></span><button value="x" formnovalidate>Fertig</button></div>`;
     let col=PAL[9];
     for(const b of document.querySelectorAll('#kpal button'))b.onclick=()=>{col=b.dataset.c;for(const x of document.querySelectorAll('#kpal button'))x.classList.toggle('on',x===b)};
-    $('#kadd').onclick=async()=>{const n=$('#kn').value.trim();if(!n)return;if(Object.values(KINDS).some(x=>x.toLowerCase()===n.toLowerCase())){toast('Diesen Typ gibt es schon');return}
+    $('#kadd').onclick=async()=>{const n=$('#kn').value.trim();if(!n)return;if(Object.values(KINDS).some(x=>x.toLowerCase()===n.toLowerCase())){toast('Diesen Tag gibt es schon');return}
       if(await saveKinds([...CUSTOMK,{k:'c'+Date.now().toString(36),n,c:col}]))draw()};
     for(const b of document.querySelectorAll('[data-mv]'))b.onclick=async()=>{const ks=Object.keys(KINDS),i=ks.indexOf(b.dataset.mv),j=i+ +b.dataset.d;if(j<0||j>=ks.length)return;[ks[i],ks[j]]=[ks[j],ks[i]];
       KORDER=ks;localStorage.setItem('ygo-korder',JSON.stringify(ks));setKinds(CUSTOMK);draw();rerender();
@@ -643,7 +643,7 @@ function kindsDlg(){
     const kres=$('#kres');if(kres)kres.onclick=()=>saveKB({...KB,h:[]});
     for(const b of document.querySelectorAll('[data-ren]'))b.onclick=async()=>{const k=b.dataset.ren,c=CUSTOMK.find(x=>x.k===k);const n=prompt('Neuer Name',KINDS[k]);if(!n||!n.trim())return;
       if(c){if(await saveKinds(CUSTOMK.map(x=>x===c?{...x,n:n.trim()}:x)))draw()}else saveKB({...KB,r:{...KB.r,[k]:n.trim()}})};
-    for(const b of document.querySelectorAll('[data-del]'))b.onclick=async()=>{const k=b.dataset.del;if(used(k)){toast(`Noch ${used(k)} Listen haben diesen Typ. Bitte zuerst ändern.`);return}
+    for(const b of document.querySelectorAll('[data-del]'))b.onclick=async()=>{const k=b.dataset.del;if(used(k)){toast(`Noch ${used(k)} Listen haben diesen Tag. Bitte zuerst ändern.`);return}
       if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Wirklich?';return}if(k in KBASE||k==='other'){saveKB({...KB,h:[...new Set([...(KB.h||[]),k])]});return}if(await saveKinds(CUSTOMK.filter(x=>x.k!==k)))draw()}};
   openDlg('',null);draw()}
 async function loadHist(){const {data}=await sb.from('hist').select('*').order('d');if(data){HIST=data.map(x=>({...x,total:+x.total}));histReady=true;updHeader()}}
@@ -736,7 +736,7 @@ function toXlsx(D){
   const W=[8,34,30,11,11,13,26,34,11,22,18,15,11,12,12,12,11];
   const rows=[];const cell=(v,s=0)=>({v,s});
   rows.push([cell('Preisübersicht: '+D.l.name,5)]);
-  rows.push([cell('Typ: '+D.kind+'   ·   Erstellt am '+D.date+'   ·   Preise: Cardmarket, Stand '+D.stand,8)]);
+  rows.push([cell('Tag: '+D.kind+'   ·   Erstellt am '+D.date+'   ·   Preise: Cardmarket, Stand '+D.stand,8)]);
   rows.push([cell('Karten gesamt',1),cell(D.n,1),cell(''),cell('Gesamtwert',1),cell(D.tot,3)]);
   for(const [k,v] of Object.entries(D.bySec))rows.push([cell(k),cell(v.q),cell(''),cell('Wert'),cell(r2(v.v),2)]);
   rows.push([]);const hdr=rows.length+1;
