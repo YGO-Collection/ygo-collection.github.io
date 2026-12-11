@@ -220,3 +220,4 @@ details summary{cursor:pointer;color:var(--mut);padding:6px 0}
 .artw{position:relative;display:grid}.artdel{position:absolute;top:4px;right:4px;padding:2px 7px;font-size:13px;min-height:0;border-radius:8px}
 .artup{cursor:pointer;place-items:center;align-content:center;gap:6px;text-align:center;border-style:dashed;padding:10px;min-height:150px}.artup .plus{font-size:32px;line-height:1}
 .artup span{white-space:normal}
+.lgdef{opacity:.75}

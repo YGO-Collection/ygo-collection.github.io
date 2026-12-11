@@ -59,11 +59,12 @@ const mkt=id=>{const v=PRICES[id];return v!=null?v:(card(id)?.p||0)};
 const CONDS=[['MT','Mint','#17a2b8'],['NM','Near Mint','#5cb85c'],['EX','Excellent','#a3c43c'],['GD','Good','#e8c330'],['LP','Light Played','#f0a03c'],['PL','Played','#e8692f'],['PO','Poor','#d9363e']];
 const LANGS=[['EN','Englisch','gb'],['US','Amerikanisches Englisch','us'],['DE','Deutsch','de'],['FR','Französisch','fr'],['IT','Italienisch','it'],['ES','Spanisch','es'],['PT','Portugiesisch','pt'],['JP','Japanisch','jp'],['KR','Koreanisch','kr']];
 const ADJ0={c:{MT:0,NM:0,EX:-10,GD:-25,LP:-40,PL:-55,PO:-75},l:{EN:0,US:0,DE:0,FR:0,IT:0,ES:0,PT:0,JP:0,KR:0}};
-const mergeAdj=a=>({c:{...ADJ0.c,...(a?.c||{})},l:{...ADJ0.l,...(a?.l||{})}});
+const mergeAdj=a=>({c:{...ADJ0.c,...(a?.c||{})},l:{...ADJ0.l,...(a?.l||{})},d:a?.d||''});
+const lgOf=e=>e.lg||(e.id?ADJ.d:'')||'';
 let ADJ=mergeAdj(JSON.parse(localStorage.getItem('ygo-adj')||'null'));
 const flag=k=>{const l=LANGS.find(x=>x[0]===k);return l?`<img class="flag" src="vendor/flags/${l[2]}.svg" alt="${k}" title="${esc(l[1])}">`:''};
 const condB=k=>{const c=CONDS.find(x=>x[0]===(k||'NM'))||CONDS[1];return `<span class="cbd" style="--cc:${c[2]}" title="${esc(c[1])}">${c[0]}</span>`};
-const adjF=e=>(1+((e.c&&ADJ.c?.[e.c])||0)/100)*(1+((e.lg&&ADJ.l?.[e.lg])||0)/100);
+const adjF=e=>(1+((e.c&&ADJ.c?.[e.c])||0)/100)*(1+((lgOf(e)&&ADJ.l?.[lgOf(e)])||0)/100);
 const baseUnit=e=>{if(e.pr)return PROD.get(+e.pr)?.[3]||0;if(!e.id)return 0;if(e.pid&&PRICES['p'+e.pid]!=null)return PRICES['p'+e.pid];const r=prow(e);if(r&&r[4]!=null)return r[4];return mkt(e.id)};
 const unit=e=>{if(e.p!=null&&e.p!=='')return +e.p;return Math.max(0,baseUnit(e)*adjF(e))};
 const sameV=(a,b)=>a.id===b.id&&!!a.sd===!!b.sd&&(a.pr||0)==(b.pr||0)&&!!a.z===!!b.z&&(a.n||'')===(b.n||'')&&(a.s||'')===(b.s||'')&&(a.ra||'')===(b.ra||'')&&(a.r||'')===(b.r||'')&&(a.c||'')===(b.c||'')&&(a.lg||'')===(b.lg||'')&&String(a.art||0)===String(b.art||0)&&a.p==b.p;
@@ -179,7 +180,7 @@ function vUebersicht(v){
   <h2 style="margin-top:28px">Wertvollste Listen</h2><table><tbody>${tl.map(([id,val])=>`<tr class="click" data-go="ort-${esc(id)}"><td><span class="cn"><i class="fr" style="background:${esc(locCol(id))}"></i>${esc(LOCS.get(id).name)}</span></td><td class="num eur">${esc(eur(val))}</td></tr>`).join('')||'<tr><td class="mut">Noch leer</td></tr>'}</tbody></table></section>
   <section><h2>Wertvollste Karten</h2><table class="stack"><thead><tr><th>Karte</th><th class="num">Anz.</th><th class="num">Stück</th><th class="num">Summe</th></tr></thead><tbody>${top.map(h=>`<tr class="click" data-find="${esc(cname(h.e))}"><td>${cellName(h.e)}</td><td class="num">${h.q}</td><td class="num">${esc(eur(unit(h.e)))}</td><td class="num eur">${esc(eur(h.v))}</td></tr>`).join('')||'<tr><td class="mut">Noch leer</td></tr>'}</tbody></table></section></div>`;
 }
-function lcSel(e){return `<div class="lc"><button type="button" class="lcb" data-pk="lg" aria-label="Sprache wählen" title="Sprache">${e.lg?flag(e.lg):'<span class="mut">Sprache</span>'}</button><button type="button" class="lcb" data-pk="c" aria-label="Zustand wählen" title="Zustand">${condB(e.c)}</button></div>`}
+function lcSel(e){return `<div class="lc"><button type="button" class="lcb" data-pk="lg" aria-label="Sprache wählen" title="Sprache">${e.lg?flag(e.lg):lgOf(e)?`<span class="lgdef" title="Standardsprache">${flag(lgOf(e))}</span>`:'<span class="mut">Sprache</span>'}</button><button type="button" class="lcb" data-pk="c" aria-label="Zustand wählen" title="Zustand">${condB(e.c)}</button></div>`}
 const RARS=[[/quarter century/,'QCSR','linear-gradient(135deg,#b8860b,#f7e7a6 45%,#aab4bd 70%,#eef2f5)','#2a2108'],
 [/prismatic/,'PScR','conic-gradient(from 200deg,#f87171,#fbbf24,#4ade80,#38bdf8,#a78bfa,#f472b6,#f87171)','#fff'],
 [/starlight/,'StR','linear-gradient(120deg,#fff 0%,#fde68a 20%,#a7f3d0 40%,#bfdbfe 60%,#f5d0fe 80%,#fff 100%)','#3b2f6b'],
@@ -393,7 +394,7 @@ document.addEventListener('click',e=>{
   if(!canWrite)return;const tr=b.closest('tr[data-i]'),i=+tr.dataset.i,f=b.dataset.pk,cur=locCards(curLoc)[i]?.[f]||(f==='c'?'NM':'');
   if(PK&&PK.b===b){pkClose();return}pkClose();
   const L=f==='lg'?LANGS:CONDS,ul=document.createElement('ul');ul.id='lcpop';ul.className='lcpop';
-  ul.innerHTML=(f==='lg'?`<li data-v="" class="${cur?'':'on'}"><span class="mut">Keine Angabe</span></li>`:'')+L.map(x=>`<li data-v="${x[0]}" class="${x[0]===cur?'on':''}">${f==='lg'?flag(x[0]):condB(x[0])}<span>${esc(x[1])}</span></li>`).join('');
+  ul.innerHTML=(f==='lg'?`<li data-v="" class="${cur?'':'on'}">${ADJ.d?flag(ADJ.d):''}<span class="mut">${ADJ.d?'Standard ('+esc(LANGS.find(x=>x[0]===ADJ.d)?.[1]||ADJ.d)+')':'Keine Angabe'}</span></li>`:'')+L.map(x=>`<li data-v="${x[0]}" class="${x[0]===cur?'on':''}">${f==='lg'?flag(x[0]):condB(x[0])}<span>${esc(x[1])}</span></li>`).join('');
   document.body.append(ul);const r=b.getBoundingClientRect();ul.style.left=Math.min(r.left,innerWidth-ul.offsetWidth-8)+'px';
   ul.style.top=(r.bottom+ul.offsetHeight+8>innerHeight?Math.max(8,r.top-ul.offsetHeight-4):r.bottom+4)+'px';PK={i,f,b,y:scrollY}});
 addEventListener('scroll',()=>{if(PK&&Math.abs(scrollY-PK.y)>40)pkClose()},{passive:true});addEventListener('hashchange',pkClose);
@@ -442,9 +443,7 @@ function artDlg(i){const x=locCards(curLoc)[i];if(!x?.id)return;const L=artsOf(x
       if(n>=(+c.q||0)){const ex=cs.find((y,j)=>j!==i&&sameV(y,t));if(ex){ex.q=(+ex.q||0)+n;cs.splice(i,1)}else{if(t.art)c.art=t.art;else delete c.art}}
       else{const ex=cs.find((y,j)=>j!==i&&sameV(y,t));if(ex)ex.q=(+ex.q||0)+n;else cs.push({...t,q:n});c.q-=n}
       if(wasNew){LASTADD.n={...LASTADD.n};if(t.art)LASTADD.n.art=t.art;else delete LASTADD.n.art}});drawLoc(true)};
-  const choose=a=>{$('#dlg').close();const q=+x.q||0;if(q<=1||a===cur){apply(a,q);return}
-    openDlg(`<h2>Wie viele umstellen?</h2><p style="margin:0">${esc(cname(x))}: wie viele der ${q} Exemplare haben dieses Artwork?</p><div class="row">${Array.from({length:q},(_,k)=>`<button type="button" class="${k===q-1?'pri':''}" data-n="${k+1}">${k+1}</button>`).join('')}<span class="sp"></span><button value="x" formnovalidate>Abbrechen</button></div>`,null);
-    for(const bb of document.querySelectorAll('#dlgf [data-n]'))bb.onclick=()=>{$('#dlg').close();apply(a,+bb.dataset.n)}};
+  const choose=a=>{$('#dlg').close();apply(a,+x.q||0)};
   for(const bb of document.querySelectorAll('#dlgf [data-art]'))bb.onclick=()=>choose(AN(bb.dataset.art));
   for(const bb of document.querySelectorAll('#dlgf [data-del]'))bb.onclick=async()=>{const k=bb.dataset.del;if(!confirm('Eigenes Artwork löschen?'))return;delete CUST[k];localStorage.setItem('ygo-cust',JSON.stringify(CUST));
     for(const [c,v] of Object.entries(ARTMAP))if(v===k)delete ARTMAP[c];saveArtmap();if(SETTINGS_OK!==false)await sb.from('settings').delete().eq('key',k);$('#dlg').close();drawLoc(true);toast('Artwork gelöscht')};
@@ -613,9 +612,10 @@ function adjDlg(){
   openDlg(`<h2>Zustand &amp; Sprache</h2>
   <p class="mut" style="margin-top:0;font-size:14px">Cardmarket liefert kostenlos nur einen Preis pro Druck. Hier legst du fest, wie viel eine Karte je nach Zustand und Sprache vom Cardmarket-Preis abweicht (z. B. −40 für Light Played). Beides wird multipliziert. Eigene Preise bleiben unverändert. Gilt für alle Mitglieder.</p>
   ${SETTINGS_OK===false?'<div class="note">Zum Speichern für alle muss einmal die Datei <b>supabase/erweiterung.sql</b> ausgeführt werden. Bis dahin gilt die Einstellung nur auf diesem Gerät.</div>':''}
+  <label style="display:block;margin:0 0 12px"><b>Standardsprache</b> <span class="mut" style="font-size:14px">für alle Karten ohne eigene Sprachwahl, jederzeit änderbar</span><select id="adjd" style="display:block;margin-top:6px;max-width:320px"${canWrite?'':' disabled'}><option value="">Keine</option>${LANGS.map(x=>`<option value="${x[0]}"${ADJ.d===x[0]?' selected':''}>${esc(x[1])}</option>`).join('')}</select></label>
   <div class="grid2"><section><h3>Zustand</h3><table><tbody>${CONDS.map(x=>row('c',x)).join('')}</tbody></table></section><section><h3>Sprache</h3><table><tbody>${LANGS.map(x=>row('l',x)).join('')}</tbody></table></section></div>
   <div class="row"><button type="button" class="ghost" id="adjr">Standardwerte</button><span class="sp"></span><button value="x" formnovalidate>Abbrechen</button><button class="pri" value="ok">Speichern</button></div>`,async f=>{
-    const n={c:{},l:{}};for(const i of f.querySelectorAll('input[data-g]'))n[i.dataset.g][i.dataset.k]=Math.max(-100,Math.min(100,Math.round(+i.value||0)));
+    const n={c:{},l:{},d:f.querySelector('#adjd').value};for(const i of f.querySelectorAll('input[data-g]'))n[i.dataset.g][i.dataset.k]=Math.max(-100,Math.min(100,Math.round(+i.value||0)));
     ADJ=n;localStorage.setItem('ygo-adj',JSON.stringify(n));
     if(SETTINGS_OK!==false){const {error}=await sb.from('settings').upsert({key:'adj',value:n,upd:Date.now()});if(error)toast('Nur auf diesem Gerät gespeichert: '+error.message)}
     rerender();updHeader();snapHist()});
@@ -707,7 +707,7 @@ function reportData(id){
   const rows=[];
   for(const [sk,,g] of GRPS)for(const [e] of order){if(grpOf(e)!==g)continue;
     const c=e.id&&card(e.id),pr=prow(e),own=e.p!=null&&e.p!=='',base=r2(baseUnit(e)),u=r2(unit(e)),q=+e.q||0;
-    const lang=LANGS.find(x=>x[0]===e.lg),cond=CONDS.find(x=>x[0]===(e.c||'NM'));
+    const lang=LANGS.find(x=>x[0]===lgOf(e)),cond=CONDS.find(x=>x[0]===(e.c||'NM'));
     rows.push({sec:SEC[sk],grp:GN[g],q,en:cname(e),de:c?.de&&c.de!==c.en?c.de:'',code:e.s||'',rar:e.ra||'',set:pr?(SETS[pr[2]]||''):'',
       ver:e.s?'gewählt':(e.id?'günstigste':''),lang:lang?lang[1]:'',cond:cond?cond[0]+' ('+cond[1]+')':'',condK:cond?cond[0]:'NM',
       base,adj:own?null:Math.round((adjF(e)-1)*100),own,u,sum:r2(unit(e)*q),pass:e.id||''})}
