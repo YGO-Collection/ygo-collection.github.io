@@ -303,7 +303,7 @@ function mapDlg(id,i){const e=locCards(id)[i];if(!e||e.id)return;const c=fz().ca
 const thumbUrl=id=>/^ca-/.test(id)?(CUST[id]?.img||''):`https://images.ygoprodeck.com/images/cards_small/${+id}.jpg`;
 let AINV=null,AINVsrc=null;
 const artsOf=id=>{if(AINVsrc!==ALT){AINV=new Map();for(const [a,m] of Object.entries(ALT)){const k=+m;if(!AINV.has(k))AINV.set(k,[k]);AINV.get(k).push(+a)}AINVsrc=ALT}const m=+(ALT[id]||id);const cu=Object.keys(CUST).filter(k=>+CUST[k].id===m).sort();return [...(AINV.get(m)||[m]),...cu]};
-const codeArt=(id,code)=>{const a=ARTMAP[code]?AN(ARTMAP[code]):0;return a&&artsOf(id).includes(a)?a:0};
+const codeArt=()=>0;  // Artwork gilt je Zeile, nicht je Set-Code (ein Set kann beide Artworks enthalten)
 const printArt=e=>codeArt(e.id,e.s)||+(ALT[e.id]||e.id);
 const artId=e=>!e.id?0:e.art&&artsOf(e.id).includes(AN(e.art))?AN(e.art):printArt(e);
 async function saveArtmap(){localStorage.setItem('ygo-artmap',JSON.stringify(ARTMAP));if(SETTINGS_OK!==false){const {error}=await sb.from('settings').upsert({key:'artmap',value:ARTMAP,upd:Date.now()});if(error)toast('Artwork nur auf diesem Gerät gespeichert')}}
@@ -436,11 +436,15 @@ function artDlg(i){const x=locCards(curLoc)[i];if(!x?.id)return;const L=artsOf(x
   openDlg(`<h2>Artwork wählen</h2><p class="mut" style="margin:0">${esc(cname(x))}${code?` · ${esc(code)}`:''}</p>
   <div class="arts artsel">${L.map((a,k)=>`<div class="artw"><button type="button" class="art${a===cur?' on':''}" data-art="${a}"><img src="${thumbUrl(a)}" alt="" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"><span>${!k?'Original':/^ca-/.test(a)?'Eigenes Artwork':'Alternatives Artwork'}</span></button>${/^ca-/.test(a)?`<button type="button" class="artdel" data-del="${a}" title="Eigenes Artwork löschen">✕</button>`:''}</div>`).join('')}
   <label class="art artup"><input type="file" accept="image/*" id="artfile" hidden><span class="plus">＋</span><span>Eigenes Artwork hochladen</span></label></div>
-  ${code?`<label class="row" style="gap:8px;font-size:15px"><input type="checkbox" id="artall" checked style="width:auto">Für alle Karten mit ${esc(code)} merken (gilt für alle Listen und Nutzer)</label><p class="mut" style="margin:0;font-size:13px">Ohne Haken gilt die Wahl nur für diese Zeile, z. B. wenn ein Set beide Artworks enthält.</p>`:''}
+  <p class="mut" style="margin:0;font-size:13px">Gilt nur für diese Zeile. Hast du dieselbe Karte in beiden Artworks, entsteht pro Artwork eine eigene Zeile.</p>
   <div class="row"><span class="sp"></span><button value="x" formnovalidate>Abbrechen</button></div>`,null);
-  const choose=a=>{const all=code&&$('#artall')?.checked;$('#dlg').close();
-    if(all){if(a===main)delete ARTMAP[code];else ARTMAP[code]=a;saveArtmap()}
-    const wasNew=LASTADD&&LASTADD.loc===curLoc&&sameV(x,LASTADD.n);editCards(curLoc,cs=>{const c=cs[i];if(!c)return;if(all||a===printArt(c))delete c.art;else c.art=a;if(wasNew){LASTADD.n={...LASTADD.n};if(c.art)LASTADD.n.art=c.art;else delete LASTADD.n.art}});drawLoc(true)};
+  const apply=(a,n)=>{const wasNew=LASTADD&&LASTADD.loc===curLoc&&sameV(x,LASTADD.n);editCards(curLoc,cs=>{const c=cs[i];if(!c)return;n=Math.min(n,+c.q||0);if(n<=0)return;const t={...c,q:0};if(a===main)delete t.art;else t.art=a;
+      if(n>=(+c.q||0)){const ex=cs.find((y,j)=>j!==i&&sameV(y,t));if(ex){ex.q=(+ex.q||0)+n;cs.splice(i,1)}else{if(t.art)c.art=t.art;else delete c.art}}
+      else{const ex=cs.find((y,j)=>j!==i&&sameV(y,t));if(ex)ex.q=(+ex.q||0)+n;else cs.push({...t,q:n});c.q-=n}
+      if(wasNew){LASTADD.n={...LASTADD.n};if(t.art)LASTADD.n.art=t.art;else delete LASTADD.n.art}});drawLoc(true)};
+  const choose=a=>{$('#dlg').close();const q=+x.q||0;if(q<=1||a===cur){apply(a,q);return}
+    openDlg(`<h2>Wie viele umstellen?</h2><p style="margin:0">${esc(cname(x))}: wie viele der ${q} Exemplare haben dieses Artwork?</p><div class="row">${Array.from({length:q},(_,k)=>`<button type="button" class="${k===q-1?'pri':''}" data-n="${k+1}">${k+1}</button>`).join('')}<span class="sp"></span><button value="x" formnovalidate>Abbrechen</button></div>`,null);
+    for(const bb of document.querySelectorAll('#dlgf [data-n]'))bb.onclick=()=>{$('#dlg').close();apply(a,+bb.dataset.n)}};
   for(const bb of document.querySelectorAll('#dlgf [data-art]'))bb.onclick=()=>choose(AN(bb.dataset.art));
   for(const bb of document.querySelectorAll('#dlgf [data-del]'))bb.onclick=async()=>{const k=bb.dataset.del;if(!confirm('Eigenes Artwork löschen?'))return;delete CUST[k];localStorage.setItem('ygo-cust',JSON.stringify(CUST));
     for(const [c,v] of Object.entries(ARTMAP))if(v===k)delete ARTMAP[c];saveArtmap();if(SETTINGS_OK!==false)await sb.from('settings').delete().eq('key',k);$('#dlg').close();drawLoc(true);toast('Artwork gelöscht')};
