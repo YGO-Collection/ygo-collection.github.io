@@ -104,6 +104,10 @@ for c in en:
             if key in seen: continue
             seen.add(key)
             rows.append([s['set_code'], s['set_rarity'], sidx[sn], pid, price(pid) if pid else None, ex])
+        # Cardmarket fuehrt Versionen, die YGOPRODeck nicht kennt (z. B. Sneak-Peek-Promos): als weitere Version anbieten
+        used = {pid for pid, _ in assign}
+        for p in sorted(prods):
+            if p not in used: rows.append([lst[0]['set_code'], 'Weitere Cardmarket-Version', sidx[sn], p, price(p), 1])
     if rows: out[c['id']] = rows
 os.makedirs(OUT, exist_ok=True)
 stand = pgj.get('createdAt', '')[:10]
