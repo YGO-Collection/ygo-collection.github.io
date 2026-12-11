@@ -353,8 +353,8 @@ function vOrt(v,id){
   <div id="ltab"></div>`;
   $('#lq').oninput=e=>{lF.q=e.target.value;drawLoc(true);$('#lq').focus()};$('#lso').onchange=e=>{lF.s=e.target.value;drawLoc(true)};$('#lnv').onchange=e=>{lF.nv=e.target.checked;drawLoc(true)};{const sd=$('#lsd');if(sd)sd.onchange=e=>{lF.sd=e.target.checked;toast(lF.sd?'Neue Karten kommen ins Side Deck':'Neue Karten kommen ins Main/Extra Deck')}}
   $('#edl').onclick=()=>locDialog(id);$('#artb').onclick=()=>artDlg(id);drawPresence();$('#imp').onclick=()=>importDlg(id);$('#exp').onclick=()=>exportLoc(id);
-  autocomplete($('#add'),$('#acl'),c=>{const n=c.kind==='p'?{id:0,pr:c.p[0],n:c.p[1]}:c.kind==='z'?{id:0,n:c.n,z:1}:{id:c.id,...(c.art?{art:c.art}:{}),...(lF.sd&&isDeck(id)?{sd:1}:{})};const one=()=>{let q=0;editCards(id,cs=>{const e=cs.find(x=>sameV(x,n));if(e)e.q=(+e.q||0)+1;else cs.push({...n,q:1})});drawLoc(true);q=+(locCards(id).find(x=>sameV(x,n))?.q||0);return q};
-    const q=one();againPop(cname(n),q,()=>one())},true);
+  autocomplete($('#add'),$('#acl'),c=>{const n=c.kind==='p'?{id:0,pr:c.p[0],n:c.p[1]}:c.kind==='z'?{id:0,n:c.n,z:1}:{id:c.id,...(c.art?{art:c.art}:{}),...(lF.sd&&isDeck(id)?{sd:1}:{})};LASTADD={loc:id,n,scroll:1};const one=()=>{let q=0;editCards(id,cs=>{const e=cs.find(x=>sameV(x,n));if(e)e.q=(+e.q||0)+1;else cs.push({...n,q:1})});drawLoc(true);q=+(locCards(id).find(x=>sameV(x,n))?.q||0);return q};
+    const q=one();$('#ltab tr.just')?.scrollIntoView({block:'nearest',behavior:'smooth'});againPop(cname(n),q,()=>one())},true);
   $('#add').addEventListener('input',()=>againPop());
   drawLoc(true);
 }
@@ -373,7 +373,7 @@ function drawLoc(force){
   const LS={qn:(a,b)=>(+b[0].q||0)-(+a[0].q||0)||cname(a[0]).localeCompare(cname(b[0]),'de'),val:(a,b)=>unit(b[0])*b[0].q-unit(a[0])*a[0].q,unit:(a,b)=>unit(b[0])-unit(a[0]),name:(a,b)=>cname(a[0]).localeCompare(cname(b[0]),'de'),q:(a,b)=>b[0].q-a[0].q||cname(a[0]).localeCompare(cname(b[0]),'de'),
     set:(a,b)=>(a[0].s||'~').localeCompare(b[0].s||'~')||cname(a[0]).localeCompare(cname(b[0]),'de'),frame:(a,b)=>FR.indexOf((card(a[0].id)?.f||'?')[0])-FR.indexOf((card(b[0].id)?.f||'?')[0])||cname(a[0]).localeCompare(cname(b[0]),'de')};
   const order=cs.map((e,i)=>[e,i]).filter(([e])=>(!q||lhit(e,q))&&(!lF.nv||(e.id&&!e.s))).sort(LS[lF.s]||LS.name);
-  t.innerHTML=cs.length?`<table class="lt"><thead><tr><th>Anz.</th><th>Karte</th><th>Version (Set · Rarität)</th><th class="num">Preis/Stk</th><th class="num">Summe</th><th></th></tr></thead><tbody>${(lF.g?grouped(order):order.map(x=>({row:x}))).map(o=>o.h?o.h:(([e,i])=>`<tr data-i="${i}">
+  t.innerHTML=cs.length?`<table class="lt"><thead><tr><th>Anz.</th><th>Karte</th><th>Version (Set · Rarität)</th><th class="num">Preis/Stk</th><th class="num">Summe</th><th></th></tr></thead><tbody>${(lF.g?grouped(order):order.map(x=>({row:x}))).map(o=>o.h?o.h:(([e,i])=>`<tr data-i="${i}"${LASTADD&&LASTADD.loc===curLoc&&sameV(e,LASTADD.n)?' class="just"':''}>
   <td><input class="q" type="number" ${isDeck(curLoc)?'min="1" max="3"':'min="0"'} inputmode="numeric" value="${esc(e.q)}" data-f="q" aria-label="Anzahl"></td><td><span class="cn">${e.id?(artsOf(e.id).length>1?`<button type="button" class="artb" data-a="art" title="Alt Art wählen">${thumbImg(artId(e))}<b>AA</b></button>`:thumbImg(artId(e))):''}${cellName(e)}</span>${e.pr?prodInh(e):''}</td>
   <td>${e.id?verSel(e):''}${lcSel(e)}</td>
   <td class="num"><input class="pr" inputmode="decimal" value="${e.p!=null?esc(String(e.p).replace('.',',')):''}" placeholder="${esc(unit({...e,p:null}).toFixed(2).replace('.',','))}" data-f="p" aria-label="Eigener Preis"></td>
@@ -500,6 +500,8 @@ function exportLoc(id){const l=LOCS.get(id),{main,extra,side,skip}=deckParts(id)
   $('#xydk').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([ydk],{type:'text/plain'}));a.download=(l.name.replace(/[\\/:*?"<>|]+/g,'_').trim()||'deck')+'.ydk';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);toast('.ydk-Datei gespeichert')};
   $('#xydke').onclick=()=>copy(ydke,'YDKe-Code kopiert');$('#xpdf').onclick=()=>priceExport(id,'pdf');$('#xxls').onclick=()=>priceExport(id,'xlsx');$('#xtxt').onclick=()=>copy(txt,'Liste kopiert')}
 const withArts=L=>L.flatMap(c=>{const A=artsOf(c.id);return A.length>1?[c,...A.slice(1).map((a,k)=>({...c,art:a,alt:k+1,altn:A.length}))]:[c]});
+let LASTADD=null;
+window.addEventListener('hashchange',()=>{if(LASTADD&&location.hash!=='#ort-'+LASTADD.loc)LASTADD=null});
 function againPop(name,q,more){let el=$('#again');clearTimeout(againPop.t);if(!name){el?.remove();return}
   if(!el){el=document.createElement('div');el.id='again';el.className='again';document.body.append(el)}
   const place=()=>{const r=$('#add')?.getBoundingClientRect();if(!r){el.remove();return}el.style.left=(r.left+scrollX)+'px';el.style.top=(r.bottom+scrollY+6)+'px'};
