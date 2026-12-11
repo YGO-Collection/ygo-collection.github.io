@@ -118,7 +118,7 @@ function route(){const h=location.hash.slice(1)||'uebersicht';
   for(const a of document.querySelectorAll('#nav a'))a.classList.toggle('on',a.getAttribute('href')==='#'+(h.startsWith('ort-')?'orte':h));
   return h}
 function render(){
-  const h=route(),v=$('#view');setArt(h.startsWith('ort-')?h.slice(4):null);
+  const h=route(),v=$('#view');setArt(h.startsWith('ort-')?h.slice(4):null);setTimeout(trackPres,0);
   if(!sb)return vSetup(v);if(!SESSION)return vLogin(v);if(ROLE===null)return vNoAccess(v);
   if(!CARDS.size||!locsReady){v.innerHTML='<p class="mut">Lädt …</p>';return}
   if(h==='mitglieder')return vMembers(v);
@@ -154,7 +154,7 @@ function vOrte(v){
     const byName=(a,b)=>a[1].name.localeCompare(b[1].name,'de');
     const S={name:byName,'name-':(a,b)=>-byName(a,b),val:(a,b)=>locVal(b[0])-locVal(a[0]),'val-':(a,b)=>locVal(a[0])-locVal(b[0]),cnt:(a,b)=>locCount(b[0])-locCount(a[0]),'cnt-':(a,b)=>locCount(a[0])-locCount(b[0]),upd:(a,b)=>(b[1].upd||0)-(a[1].upd||0),kind:(a,b)=>(KINDS[a[1].kind]||'').localeCompare(KINDS[b[1].kind]||'','de')||byName(a,b)};
     L.sort(S[oF.s]||byName);
-    $('#locs').innerHTML=L.map(([id,l])=>`<a class="loc" href="#ort-${esc(id)}" style="--k:${esc(locCol(id,l))}"><h3>${esc(l.name)}</h3><div class="row"><span class="tag">${esc(KINDS[l.kind]||'Sonstiges')}</span><span class="mut">${locCount(id)} Karten</span><span class="sp"></span><b class="eur">${esc(eur(locVal(id)))}</b></div>${l.note?`<div class="mut" style="margin-top:6px">${esc(l.note)}</div>`:''}</a>`).join('')||'<p class="mut">Keine Treffer.</p>'};
+    $('#locs').innerHTML=L.map(([id,l])=>`<a class="loc" data-id="${esc(id)}" href="#ort-${esc(id)}" style="--k:${esc(locCol(id,l))}"><h3>${esc(l.name)}</h3><div class="row"><span class="tag">${esc(KINDS[l.kind]||'Sonstiges')}</span><span class="mut">${locCount(id)} Karten</span><span class="sp"></span><b class="eur">${esc(eur(locVal(id)))}</b></div>${l.note?`<div class="mut" style="margin-top:6px">${esc(l.note)}</div>`:''}</a>`).join('')||'<p class="mut">Keine Treffer.</p>';drawPresence()};
   draw();
   $('#oq').oninput=e=>{oF.q=e.target.value;draw()};$('#ok').onchange=e=>{oF.k=e.target.value;draw()};$('#os').onchange=e=>{oF.s=e.target.value;draw()};$('#of').onchange=e=>{oF.f=e.target.value;draw()};$('#oc').onchange=e=>{oF.c=e.target.checked;draw()};
   $('#newloc').onclick=()=>locDialog();$('#kinds').onclick=kindsDlg;
@@ -199,6 +199,19 @@ function artDlg(id){
     $('#anone').onclick=()=>{sel=[];draw()}};
   openDlg('',async f=>{const next={...ART};if(sel.length)next[id]={ids:sel,o:+$('#ao').value};else delete next[id];
     const {error}=await sb.from('settings').upsert({key:'art',value:next,upd:Date.now()});if(error){toast('Speichern fehlgeschlagen: '+error.message);return}ART=next;setArt(id)});draw()}
+// Wer ist gerade wo? (Supabase Realtime Presence, ohne Datenbank)
+let PCH=null,PRES=[],lastPres='';
+function startPresence(){if(PCH||!SESSION)return;
+  PCH=sb.channel('online',{config:{presence:{key:SESSION.user.id}}});
+  PCH.on('presence',{event:'sync'},()=>{const st=PCH.presenceState();PRES=[];for(const k in st){if(k===SESSION?.user?.id)continue;const m=st[k].at(-1);if(m)PRES.push({k,...m})}drawPresence()})
+    .subscribe(st=>{if(st==='SUBSCRIBED'){lastPres='';trackPres()}})}
+function trackPres(){if(!PCH)return;const r=route(),d={n:SESSION?.user?.user_metadata?.username||'Mitglied',loc:r.startsWith('ort-')?r.slice(4):null};const k=JSON.stringify(d);if(k===lastPres)return;lastPres=k;PCH.track(d).catch(()=>{lastPres=''})}
+const initials=n=>(n||'?').trim().split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase();
+function drawPresence(){
+  const el=$('#pres');if(el){const here=PRES.filter(p=>p.loc===curLoc);
+    el.innerHTML=here.length?`<span class="pdot"></span>${here.map(p=>`<span class="pchip" title="${esc(p.n||'')}"><i>${esc(initials(p.n))}</i>${esc(p.n||'Unbekannt')}</span>`).join('')}<span class="mut">${here.length===1?'ist':'sind'} auch hier</span>`:''}
+  for(const t of document.querySelectorAll('.loc[data-id]')){const n=PRES.filter(p=>p.loc===t.dataset.id);let b=t.querySelector('.lpres');
+    if(!n.length){b?.remove();continue}if(!b){b=document.createElement('span');b.className='lpres';t.append(b)}b.title=n.map(p=>p.n).join(', ');b.textContent=n.map(p=>initials(p.n)).join(' ')}}
 let curLoc=null,lF={q:'',s:'val',nv:false,g:true};
 const GRPS=[['main','Main Deck','m','Monster'],['main','Main Deck','S','Zauber'],['main','Main Deck','T','Fallen'],['extra','Extra Deck','f','Fusion'],['extra','Extra Deck','s','Synchro'],['extra','Extra Deck','x','XYZ'],['extra','Extra Deck','l','Link'],['rest','Sonstiges','o','Sonstiges']];
 const grpOf=e=>{const f=(e.id&&card(e.id)?.f)||'';if(f==='S'||f==='T')return f;if(f==='l')return 'l';if(/^[fsx]/.test(f))return f[0];if(/^[ner]/.test(f))return 'm';return 'o'};
@@ -208,12 +221,12 @@ function vOrt(v,id){
   v.innerHTML=`<p><a href="#orte">← Alle Decks &amp; Orte</a></p>
   <div class="row" style="margin-bottom:6px"><i class="fr" style="height:34px;background:${esc(locCol(id,l))}"></i><h2 style="margin:0">${esc(l.name)}</h2><span class="tag" style="--k:${esc(locCol(id,l))}">${esc(KINDS[l.kind]||'')}</span><span class="sp"></span><button class="ghost rw" id="artb">Hintergrund</button><button class="ghost rw" id="edl">Bearbeiten</button></div>
   ${l.note?`<p class="mut" style="margin:0 0 6px">${esc(l.note)}</p>`:''}
-  <p style="margin:0 0 18px"><span id="lsum"></span></p>
+  <div id="pres" class="pres"></div><p style="margin:0 0 18px"><span id="lsum"></span></p>
   <div class="row rw" style="margin-bottom:14px"><div class="ac" style="flex:1 1 280px"><input id="add" placeholder="Karte hinzufügen (deutscher oder englischer Name)…" autocomplete="off"><ul id="acl" class="hide"></ul></div><button id="foto">Fotos erkennen</button><button id="imp">Liste einfügen</button><button id="exp">Exportieren</button></div>
   <div class="row" style="margin-bottom:10px"><input id="lq" placeholder="In dieser Liste suchen…" style="flex:2 1 200px" value="${esc(lF.q)}"><select id="lso" style="flex:1 1 160px">${[['val','Summe absteigend'],['unit','Preis/Stück absteigend'],['name','Name A–Z'],['q','Anzahl absteigend'],['set','Set-Code'],['frame','Kartenart']].map(([k,n])=>`<option value="${k}"${lF.s===k?' selected':''}>${n}</option>`).join('')}</select><label class="row" style="gap:6px;flex:0 0 auto;font-size:15px"><input type="checkbox" id="lg" style="width:auto;min-height:auto"${lF.g?' checked':''}> nach Main/Extra Deck</label><label class="row" style="gap:6px;flex:0 0 auto;font-size:15px"><input type="checkbox" id="lnv" style="width:auto;min-height:auto"${lF.nv?' checked':''}> nur ohne Version</label></div>
   <div id="ltab"></div>`;
   $('#lq').oninput=e=>{lF.q=e.target.value;drawLoc(true);$('#lq').focus()};$('#lso').onchange=e=>{lF.s=e.target.value;drawLoc(true)};$('#lnv').onchange=e=>{lF.nv=e.target.checked;drawLoc(true)};$('#lg').onchange=e=>{lF.g=e.target.checked;drawLoc(true)};
-  $('#edl').onclick=()=>locDialog(id);$('#artb').onclick=()=>artDlg(id);$('#imp').onclick=()=>importDlg(id);$('#foto').onclick=()=>{importDlg(id);$('#pics').click()};$('#exp').onclick=()=>exportLoc(id);
+  $('#edl').onclick=()=>locDialog(id);$('#artb').onclick=()=>artDlg(id);drawPresence();$('#imp').onclick=()=>importDlg(id);$('#foto').onclick=()=>{importDlg(id);$('#pics').click()};$('#exp').onclick=()=>exportLoc(id);
   autocomplete($('#add'),$('#acl'),c=>{editCards(id,cs=>{const e=cs.find(x=>sameV(x,{id:c.id}));if(e)e.q=(+e.q||0)+1;else cs.push({id:c.id,q:1})});drawLoc(true)});
   drawLoc(true);
 }
@@ -433,7 +446,7 @@ function accDlg(first){openDlg(`<h2>${first?'Wie möchtest du heißen?':'Konto'}
   <label>Benutzername<input name="un" required maxlength="30" value="${esc(SESSION.user.user_metadata?.username||'')}" placeholder="z. B. Wladi" autocomplete="nickname"></label>
   ${first?'':`<p class="mut" style="margin:0;font-size:14px">Angemeldet mit ${esc(SESSION.user.email)}</p><div class="row"><button type="button" id="pwc">Passwort ändern</button><button type="button" id="out">Abmelden</button></div>`}
   <div class="row"><span class="sp"></span><button value="x" formnovalidate>${first?'Später':'Schließen'}</button><button class="pri" value="ok">Speichern</button></div>`,
-  async f=>{const {data,error}=await sb.auth.updateUser({data:{username:f.un.value.trim()}});if(error){toast('Fehler: '+error.message);return}if(data?.user)SESSION={...SESSION,user:data.user};setRole(ROLE);toast('Benutzername gespeichert')});
+  async f=>{const {data,error}=await sb.auth.updateUser({data:{username:f.un.value.trim()}});if(error){toast('Fehler: '+error.message);return}if(data?.user)SESSION={...SESSION,user:data.user};setRole(ROLE);lastPres='';trackPres();toast('Benutzername gespeichert')});
   if(first)$('#dlgf').querySelector('button[value=x]').addEventListener('click',()=>localStorage.setItem('ygo-unskip','1'));
   if(!first){$('#pwc').onclick=()=>{$('#dlg').close();pwDlg()};$('#out').onclick=async()=>{await sb.auth.signOut();location.reload()}}}
 async function loadSettings(){const {data,error}=await sb.from('settings').select('*');SETTINGS_OK=!error;if(error)return;const k=(data||[]).find(x=>x.key==='kinds');setKinds(k?.value);ART=(data||[]).find(x=>x.key==='art')?.value||{};const h=route();setArt(h.startsWith('ort-')?h.slice(4):null)}
@@ -465,7 +478,7 @@ async function start(){
   const {data,error}=await sb.from('locs').select('*');clearTimeout(tm);
   if(error){toast('Datenbank-Fehler: '+error.message);return}
   await loadSettings();
-  LOCS=new Map(data.map(x=>[x.id,x]));locsReady=true;render();updHeader();loadHist();snapHist();
+  LOCS=new Map(data.map(x=>[x.id,x]));locsReady=true;startPresence();render();updHeader();loadHist();snapHist();
   sb.channel('live').on('postgres_changes',{event:'*',schema:'public',table:'locs'},p=>{
     if(p.eventType==='DELETE')LOCS.delete(p.old.id);else{if(timers.has(p.new.id))return;LOCS.set(p.new.id,p.new)}
     const h=route();if(h.startsWith('ort-')&&curLoc===h.slice(4))drawLoc(false);else rerender();updHeader();snapHist();

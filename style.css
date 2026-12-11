@@ -128,3 +128,9 @@ main:has(#artbg) .lt tbody tr{background:color-mix(in srgb,var(--bg) 70%,transpa
 .lt tr.gsec:first-child td{padding-top:6px}
 @media(max-width:600px){.lt tr.gsec,.lt tr.grp{display:block;padding:0;border:0}.lt tr.gsec td,.lt tr.grp td{display:block}}
 .exp{display:grid;gap:8px}.exp button{display:grid;gap:2px;text-align:left;padding:12px 14px}.exp button span{font-weight:400;color:var(--mut);font-size:14px}.exp button:hover{border-color:var(--acc)}
+.pres{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:14px;margin:0 0 10px}.pres:empty{display:none}
+.pdot{width:8px;height:8px;border-radius:50%;background:#30a46c;box-shadow:0 0 0 3px #30a46c33;animation:pp 2s infinite}
+@keyframes pp{50%{box-shadow:0 0 0 6px #30a46c00}}
+.pchip{display:inline-flex;align-items:center;gap:6px;padding:2px 10px 2px 2px;border-radius:999px;background:var(--hover);border:1px solid var(--line);font-weight:600}
+.pchip i{font-style:normal;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:var(--acc);color:var(--acc-ink);font-size:11px}
+.lpres{position:absolute;top:10px;right:10px;font-size:11px;font-weight:700;background:#30a46c;color:#fff;border-radius:999px;padding:2px 8px}
