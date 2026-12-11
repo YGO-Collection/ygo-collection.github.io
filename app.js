@@ -145,7 +145,7 @@ function cellName(e){const c=e.id&&card(e.id);return `<span class="cn"><i class=
 
 let oF={q:'',k:'',s:'name',f:'',c:false};
 function vOrte(v){
-  v.innerHTML=`<div class="row" style="margin-bottom:16px"><h2 style="margin:0">Decks &amp; Orte</h2><span class="sp"></span><button class="rw" id="kinds">Typen</button><button class="pri rw" id="newloc">Neu anlegen</button></div>
+  v.innerHTML=`<div class="row" style="margin-bottom:16px"><h2 style="margin:0">Decks &amp; Orte</h2><span class="sp"></span><label class="btn rw" style="display:inline-flex;align-items:center;cursor:pointer">Excel-Import<input type="file" id="ximp" accept=".xlsx,.csv,.txt,.ydk" multiple style="display:none"></label><button class="rw" id="kinds">Typen</button><button class="pri rw" id="newloc">Neu anlegen</button></div>
   <div class="row" style="margin-bottom:16px"><input id="oq" placeholder="Suchen…" style="flex:2 1 200px" value="${esc(oF.q)}"><select id="ok" style="flex:1 1 140px"><option value="">Alle Typen</option>${Object.entries(KINDS).map(([k,n])=>`<option value="${k}"${oF.k===k?' selected':''}>${n}</option>`).join('')}</select><select id="of" style="flex:1 1 140px">${[['','Alle'],['full','Mit Karten'],['empty','Leer'],['nover','Mit Karten ohne Version']].map(([k,n])=>`<option value="${k}"${oF.f===k?' selected':''}>${n}</option>`).join('')}</select><select id="os" style="flex:1 1 140px">${[['name','Name A–Z'],['name-','Name Z–A'],['val','Wert absteigend'],['val-','Wert aufsteigend'],['cnt','Meiste Karten'],['cnt-','Wenigste Karten'],['upd','Zuletzt geändert'],['kind','Nach Typ']].map(([k,n])=>`<option value="${k}"${oF.s===k?' selected':''}>${n}</option>`).join('')}</select><label class="row" style="gap:6px;flex:0 0 auto;font-size:15px"><input type="checkbox" id="oc" style="width:auto;min-height:auto"${oF.c?' checked':''}> auch Karten durchsuchen</label></div><div class="locs" id="locs"></div>`;
   const draw=()=>{const q=norm(oF.q);
     const hasCard=l=>(l.cards||[]).some(e=>{const c=e.id&&card(e.id);return norm(cname(e)).includes(q)||(c?.de&&norm(c.de).includes(q))});
@@ -157,7 +157,7 @@ function vOrte(v){
     $('#locs').innerHTML=L.map(([id,l])=>`<a class="loc" data-id="${esc(id)}" href="#ort-${esc(id)}" style="--k:${esc(locCol(id,l))}"><h3>${esc(l.name)}</h3><div class="row"><span class="tag">${esc(KINDS[l.kind]||'Sonstiges')}</span><span class="mut">${locCount(id)} Karten</span><span class="sp"></span><b class="eur">${esc(eur(locVal(id)))}</b></div>${l.note?`<div class="mut" style="margin-top:6px">${esc(l.note)}</div>`:''}</a>`).join('')||'<p class="mut">Keine Treffer.</p>';drawPresence()};
   draw();
   $('#oq').oninput=e=>{oF.q=e.target.value;draw()};$('#ok').onchange=e=>{oF.k=e.target.value;draw()};$('#os').onchange=e=>{oF.s=e.target.value;draw()};$('#of').onchange=e=>{oF.f=e.target.value;draw()};$('#oc').onchange=e=>{oF.c=e.target.checked;draw()};
-  $('#newloc').onclick=()=>locDialog();$('#kinds').onclick=kindsDlg;
+  $('#newloc').onclick=()=>locDialog();$('#kinds').onclick=kindsDlg;$('#ximp').onchange=e=>{excelImport(e.target.files);e.target.value=''};
 }
 function locDialog(id){
   const l=id?LOCS.get(id):{name:'',kind:'deck',note:''};
@@ -180,7 +180,50 @@ function locDialog(id){
 }
 let LC={};try{LC=JSON.parse(localStorage.getItem('ygo-lc')||'{}')}catch(e){}
 const locCol=(id,l)=>{l=l||LOCS.get(id)||{};return l.color||LC[id]||`var(--k-${l.kind in KINDS?l.kind:'other'})`};
-let ART={};
+let ART={},ALIAS={},FZ=null;
+const fz=()=>FZ||(FZ=YGOImport.make([...CARDS.values()].map(c=>[c.id,c.en,c.de]),ALIAS));
+async function saveAlias(add){const keys=Object.keys(add);if(!keys.length)return;const next={...ALIAS,...add};
+  const {error}=await sb.from('settings').upsert({key:'alias',value:next,upd:Date.now()});if(!error){ALIAS=next;FZ=null}}
+const optLabel=id=>{const c=card(id);return c?`${c.en}${c.de&&c.de!==c.en?' / '+c.de:''} · ${eur(mkt(id))}`:'?'};
+async function readImportFile(f){const n=f.name.toLowerCase();
+  if(n.endsWith('.xlsx'))return YGOImport.parseRows(await YGOImport.readXlsx(await f.arrayBuffer()));
+  const t=await f.text();if(n.endsWith('.ydk'))return parseList(t).ok.map(o=>({q:o.q,name:o.c.en}));
+  return YGOImport.parseRows(YGOImport.readCsv(t))}
+// Import-Prüfung: unsichere Zeilen zuerst, sichere eingeklappt
+function importReview(decks){// decks:[{name,lines:[{q,name,cands,sure}]}]
+  const d=$('#dlg');d.classList.add('wide');d.addEventListener('close',()=>d.classList.remove('wide'),{once:true});
+  const row=(di,li,l)=>{const c=l.cands;return `<tr data-d="${di}" data-l="${li}" class="${l.sure?'':'unsure'}"><td><input class="q" type="number" min="0" value="${l.q}" data-f="q"></td><td><b>${esc(l.name)}</b></td>
+    <td><select data-f="id"><option value="0">— nicht zuordnen (eigener Eintrag) —</option>${c.map((x,i)=>`<option value="${x.id}"${i===0&&(l.sure||x.s>=.8)?' selected':''}>${esc(optLabel(x.id))}</option>`).join('')}</select>
+    <div class="ac" style="margin-top:4px"><input data-f="s" placeholder="Andere Karte suchen…" autocomplete="off"><ul class="hide"></ul></div></td></tr>`};
+  const total=decks.reduce((a,k)=>a+k.lines.length,0),unsure=decks.reduce((a,k)=>a+k.lines.filter(l=>!l.sure).length,0);
+  openDlg(`<h2>Import prüfen</h2><p style="margin:0">${decks.length} ${decks.length===1?'Datei':'Dateien'}, ${total} Zeilen. <b>${total-unsure}</b> sicher erkannt, <b style="color:var(--gold-ink)">${unsure}</b> bitte prüfen (markiert). Was du hier änderst, merkt sich die App für spätere Importe.</p>
+  ${decks.map((k,di)=>`<section class="impd"><div class="row"><label style="flex:1 1 240px">Deckname<input data-dn="${di}" value="${esc(k.name)}"></label><label style="flex:0 1 160px">Typ<select data-dk="${di}">${Object.entries(KINDS).map(([kk,n])=>`<option value="${kk}"${kk==='deck'?' selected':''}>${n}</option>`).join('')}</select></label></div>
+    <table class="imp"><tbody>${k.lines.map((l,li)=>l.sure?'':row(di,li,l)).join('')}</tbody></table>
+    ${k.lines.some(l=>l.sure)?`<details><summary>${k.lines.filter(l=>l.sure).length} sicher erkannte Zeilen anzeigen</summary><table class="imp"><tbody>${k.lines.map((l,li)=>l.sure?row(di,li,l):'').join('')}</tbody></table></details>`:''}</section>`).join('')}
+  <div class="row"><span class="sp"></span><button value="x" formnovalidate>Abbrechen</button><button class="pri" value="ok">${decks.length===1?'Deck anlegen':decks.length+' Decks anlegen'}</button></div>`,async f=>{
+    const alias={};let made=0,nc=0;
+    for(const [di,k] of decks.entries()){
+      const cards=[];
+      for(const tr of f.querySelectorAll(`tr[data-d="${di}"]`)){const l=k.lines[+tr.dataset.l],q=Math.max(0,+tr.querySelector('[data-f=q]').value||0),id=+tr.querySelector('[data-f=id]').value;if(!q)continue;
+        const top=l.cands[0]?.id;if(id&&tr.dataset.t&&id!==top||id&&!l.sure&&tr.dataset.t)alias[YGOImport.norm(l.name)]=id;
+        const n=id?{id}:{id:0,n:l.name};const e=cards.find(x=>sameV(x,n));e?e.q+=q:cards.push({...n,q});if(id)nc+=q}
+      let name=f.querySelector(`[data-dn="${di}"]`).value.trim()||k.name;const names=new Set([...LOCS.values()].map(l=>l.name.toLowerCase()));let nn=name,i=2;while(names.has(nn.toLowerCase()))nn=`${name} (${i++})`;
+      const nid=rid(),row={id:nid,name:nn,kind:f.querySelector(`[data-dk="${di}"]`).value,note:'',cards,upd:Date.now(),updated_by:SESSION?.user?.user_metadata?.username||SESSION?.user?.email||null};
+      const {error}=await sb.from('locs').insert(row);if(error){toast('Fehler bei „'+nn+'“: '+error.message);continue}LOCS.set(nid,row);made++}
+    await saveAlias(alias);render();updHeader();toast(`${made} ${made===1?'Deck':'Decks'} angelegt, ${nc} Karten zugeordnet`)});
+  for(const tr of document.querySelectorAll('#dlgf tr[data-d]')){const inp=tr.querySelector('[data-f=s]'),ul=inp.nextElementSibling,sel=tr.querySelector('[data-f=id]');
+    autocomplete(inp,ul,c=>{if(![...sel.options].some(o=>+o.value===c.id))sel.add(new Option(optLabel(c.id),c.id));sel.value=c.id;tr.classList.remove('unsure');tr.dataset.t=1});
+    sel.onchange=()=>{tr.classList.remove('unsure');tr.dataset.t=1}}}
+async function excelImport(files){const list=[...files];if(!list.length)return;toast('Lese '+list.length+(list.length===1?' Datei':' Dateien')+' …');
+  const decks=[];for(const f of list){try{const lines=await readImportFile(f);if(!lines.length){toast('Keine Karten gefunden in '+f.name);continue}
+    decks.push({name:f.name.replace(/\.[^.]+$/,'').replace(/[_]+/g,' ').trim(),lines:fz().matchList(lines)})}catch(e){toast('Konnte '+f.name+' nicht lesen: '+(e.message||e))}}
+  if(decks.length)importReview(decks)}
+function mapDlg(id,i){const e=locCards(id)[i];if(!e||e.id)return;const c=fz().candidates(e.n);
+  openDlg(`<h2>Karte zuordnen</h2><p style="margin:0">Eintrag: <b>${esc(e.n)}</b></p><select name="pick"><option value="">— bitte wählen —</option>${c.map(x=>`<option value="${x.id}">${esc(optLabel(x.id))}</option>`).join('')}</select>
+  <div class="ac"><input id="mps" placeholder="Andere Karte suchen…" autocomplete="off"><ul class="hide"></ul></div>
+  <div class="row"><span class="sp"></span><button value="x" formnovalidate>Abbrechen</button><button class="pri" value="ok">Zuordnen</button></div>`,async f=>{const cid=+f.pick.value;if(!cid)return;
+    editCards(id,cs=>{const x=cs[i];if(!x||x.id)return;const n={id:cid};const ex=cs.find(y=>sameV(y,n));if(ex){ex.q+=x.q;cs.splice(i,1)}else{delete x.n;x.id=cid}});drawLoc(true);await saveAlias({[YGOImport.norm(e.n)]:cid});toast('Zugeordnet')});
+  const sel=$('#dlgf').pick;autocomplete($('#mps'),$('#mps').nextElementSibling,c=>{if(![...sel.options].some(o=>+o.value===c.id))sel.add(new Option(optLabel(c.id),c.id));sel.value=c.id})}
 const thumbUrl=id=>`https://images.ygoprodeck.com/images/cards_small/${+id}.jpg`;
 const artUrl=id=>`https://images.ygoprodeck.com/images/cards_cropped/${+id}.jpg`;
 function setArt(id){let el=$('#artbg');const a=id&&ART[id];
@@ -213,7 +256,7 @@ function drawPresence(){
     el.innerHTML=here.length?`<span class="pdot"></span>${here.map(p=>`<span class="pchip" title="${esc(p.n||'')}"><i>${esc(initials(p.n))}</i>${esc(p.n||'Unbekannt')}</span>`).join('')}<span class="mut">${here.length===1?'ist':'sind'} auch hier</span>`:''}
   for(const t of document.querySelectorAll('.loc[data-id]')){const n=PRES.filter(p=>p.loc===t.dataset.id);let b=t.querySelector('.lpres');
     if(!n.length){b?.remove();continue}if(!b){b=document.createElement('span');b.className='lpres';t.append(b)}b.title=n.map(p=>p.n).join(', ');b.textContent=n.map(p=>initials(p.n)).join(' ')}}
-let curLoc=null,lF={q:'',s:'val',nv:false,g:true};
+let curLoc=null,lF={q:'',s:'name',nv:false,g:true};
 const GRPS=[['main','Main Deck','m','Monster'],['main','Main Deck','S','Zauber'],['main','Main Deck','T','Fallen'],['extra','Extra Deck','f','Fusion'],['extra','Extra Deck','s','Synchro'],['extra','Extra Deck','x','XYZ'],['extra','Extra Deck','l','Link'],['rest','Sonstiges','o','Sonstiges']];
 const grpOf=e=>{const f=(e.id&&card(e.id)?.f)||'';if(f==='S'||f==='T')return f;if(f==='l')return 'l';if(/^[fsx]/.test(f))return f[0];if(/^[ner]/.test(f))return 'm';return 'o'};
 function vOrt(v,id){
@@ -224,7 +267,7 @@ function vOrt(v,id){
   ${l.note?`<p class="mut" style="margin:0 0 6px">${esc(l.note)}</p>`:''}
   <div id="pres" class="pres"></div><p style="margin:0 0 18px"><span id="lsum"></span></p>
   <div class="row rw" style="margin-bottom:14px"><div class="ac" style="flex:1 1 280px"><input id="add" placeholder="Karte hinzufügen (deutscher oder englischer Name)…" autocomplete="off"><ul id="acl" class="hide"></ul></div><button id="imp">Liste einfügen</button><button id="exp">Exportieren</button></div>
-  <div class="row" style="margin-bottom:10px"><input id="lq" placeholder="In dieser Liste suchen…" style="flex:2 1 200px" value="${esc(lF.q)}"><select id="lso" style="flex:1 1 160px">${[['val','Summe absteigend'],['unit','Preis/Stück absteigend'],['name','Name A–Z'],['q','Anzahl absteigend'],['set','Set-Code'],['frame','Kartenart']].map(([k,n])=>`<option value="${k}"${lF.s===k?' selected':''}>${n}</option>`).join('')}</select><label class="row" style="gap:6px;flex:0 0 auto;font-size:15px"><input type="checkbox" id="lg" style="width:auto;min-height:auto"${lF.g?' checked':''}> nach Main/Extra Deck</label><label class="row" style="gap:6px;flex:0 0 auto;font-size:15px"><input type="checkbox" id="lnv" style="width:auto;min-height:auto"${lF.nv?' checked':''}> nur ohne Version</label></div>
+  <div class="row" style="margin-bottom:10px"><input id="lq" placeholder="In dieser Liste suchen…" style="flex:2 1 200px" value="${esc(lF.q)}"><select id="lso" style="flex:1 1 160px">${[['name','Name A–Z'],['val','Summe absteigend'],['unit','Preis/Stück absteigend'],['q','Anzahl absteigend'],['set','Set-Code'],['frame','Kartenart']].map(([k,n])=>`<option value="${k}"${lF.s===k?' selected':''}>${n}</option>`).join('')}</select><label class="row" style="gap:6px;flex:0 0 auto;font-size:15px"><input type="checkbox" id="lg" style="width:auto;min-height:auto"${lF.g?' checked':''}> nach Main/Extra Deck</label><label class="row" style="gap:6px;flex:0 0 auto;font-size:15px"><input type="checkbox" id="lnv" style="width:auto;min-height:auto"${lF.nv?' checked':''}> nur ohne Version</label></div>
   <div id="ltab"></div>`;
   $('#lq').oninput=e=>{lF.q=e.target.value;drawLoc(true);$('#lq').focus()};$('#lso').onchange=e=>{lF.s=e.target.value;drawLoc(true)};$('#lnv').onchange=e=>{lF.nv=e.target.checked;drawLoc(true)};$('#lg').onchange=e=>{lF.g=e.target.checked;drawLoc(true)};
   $('#edl').onclick=()=>locDialog(id);$('#artb').onclick=()=>artDlg(id);drawPresence();$('#imp').onclick=()=>importDlg(id);$('#exp').onclick=()=>exportLoc(id);
@@ -245,12 +288,12 @@ function drawLoc(force){
   const q=norm(lF.q),FR='nerfsxlSTtkc';
   const LS={val:(a,b)=>unit(b[0])*b[0].q-unit(a[0])*a[0].q,unit:(a,b)=>unit(b[0])-unit(a[0]),name:(a,b)=>cname(a[0]).localeCompare(cname(b[0]),'de'),q:(a,b)=>b[0].q-a[0].q,
     set:(a,b)=>(a[0].s||'~').localeCompare(b[0].s||'~')||cname(a[0]).localeCompare(cname(b[0]),'de'),frame:(a,b)=>FR.indexOf((card(a[0].id)?.f||'?')[0])-FR.indexOf((card(b[0].id)?.f||'?')[0])||cname(a[0]).localeCompare(cname(b[0]),'de')};
-  const order=cs.map((e,i)=>[e,i]).filter(([e])=>(!q||norm(cname(e)).includes(q)||(e.id&&card(e.id)?.de&&norm(card(e.id).de).includes(q))||norm(e.s||'').includes(q))&&(!lF.nv||(e.id&&!e.s))).sort(LS[lF.s]||LS.val);
+  const order=cs.map((e,i)=>[e,i]).filter(([e])=>(!q||norm(cname(e)).includes(q)||(e.id&&card(e.id)?.de&&norm(card(e.id).de).includes(q))||norm(e.s||'').includes(q))&&(!lF.nv||(e.id&&!e.s))).sort(LS[lF.s]||LS.name);
   t.innerHTML=cs.length?`<table class="lt"><thead><tr><th>Anz.</th><th>Karte</th><th>Version (Set · Rarität)</th><th class="num">Preis/Stk</th><th class="num">Summe</th><th></th></tr></thead><tbody>${(lF.g?grouped(order):order.map(x=>({row:x}))).map(o=>o.h?o.h:(([e,i])=>`<tr data-i="${i}">
   <td><input class="q" type="number" min="0" inputmode="numeric" value="${esc(e.q)}" data-f="q" aria-label="Anzahl"></td><td>${cellName(e)}</td>
   <td>${e.id?verSel(e):''}</td>
   <td class="num"><input class="pr" inputmode="decimal" value="${e.p!=null?esc(String(e.p).replace('.',',')):''}" placeholder="${esc(unit({...e,p:null}).toFixed(2).replace('.',','))}" data-f="p" aria-label="Eigener Preis"></td>
-  <td class="num eur">${esc(eur(unit(e)*e.q))}</td><td class="num"><button type="button" class="sm ghost rw" data-a="mv" aria-label="Verschieben">Verschieben</button><button type="button" class="sm ghost rw" data-a="rm" aria-label="Entfernen">✕</button></td></tr>`)(o.row)).join('')}</tbody></table>
+  <td class="num eur">${esc(eur(unit(e)*e.q))}</td><td class="num">${e.id?'':'<button type="button" class="sm rw" data-a="map">Zuordnen</button>'}<button type="button" class="sm ghost rw" data-a="mv" aria-label="Verschieben">Verschieben</button><button type="button" class="sm ghost rw" data-a="rm" aria-label="Entfernen">✕</button></td></tr>`)(o.row)).join('')}</tbody></table>
   <p class="mut" style="font-size:14px">Wähle pro Zeile die Version (Set-Code und Rarität), dann gilt der Cardmarket-Preistrend genau dieses Drucks. Ohne Auswahl zählt die günstigste Version. „≈“ heißt: Cardmarket führt mehrere Raritäten im selben Set, die Zuordnung ist geschätzt. Ein eigener Preis im Preisfeld hat immer Vorrang.</p>`:'<p class="mut">Noch keine Karten. Füge oben einzelne Karten hinzu oder füge eine ganze Liste ein.</p>';
   if(!canWrite)for(const i of t.querySelectorAll('input,select'))i.disabled=true;
   delete t.dataset.dirty;
@@ -264,7 +307,7 @@ document.addEventListener('click',e=>{
   const go=e.target.closest('[data-go]');if(go){location.hash=go.dataset.go;return}
   const fd=e.target.closest('[data-find]');if(fd){sQ=fd.dataset.find;location.hash='suche';return}
   const b=e.target.closest('#ltab button[data-a]');if(!b)return;const i=+b.closest('tr').dataset.i;
-  if(b.dataset.a==='rm')editCards(curLoc,cs=>cs.splice(i,1)),drawLoc(true);else moveDlg(curLoc,i);
+  if(b.dataset.a==='rm')editCards(curLoc,cs=>cs.splice(i,1)),drawLoc(true);else if(b.dataset.a==='map')mapDlg(curLoc,i);else moveDlg(curLoc,i);
 });
 function moveDlg(from,i){
   const e=locCards(from)[i];if(!e)return;const others=[...LOCS.entries()].filter(([id])=>id!==from).sort((a,b)=>a[1].name.localeCompare(b[1].name,'de'));
@@ -398,7 +441,7 @@ function accDlg(first){openDlg(`<h2>${first?'Wie möchtest du heißen?':'Konto'}
   async f=>{const {data,error}=await sb.auth.updateUser({data:{username:f.un.value.trim()}});if(error){toast('Fehler: '+error.message);return}if(data?.user)SESSION={...SESSION,user:data.user};setRole(ROLE);lastPres='';trackPres();toast('Benutzername gespeichert')});
   if(first)$('#dlgf').querySelector('button[value=x]').addEventListener('click',()=>localStorage.setItem('ygo-unskip','1'));
   if(!first){$('#pwc').onclick=()=>{$('#dlg').close();pwDlg()};$('#out').onclick=async()=>{await sb.auth.signOut();location.reload()}}}
-async function loadSettings(){const {data,error}=await sb.from('settings').select('*');SETTINGS_OK=!error;if(error)return;const k=(data||[]).find(x=>x.key==='kinds');setKinds(k?.value);ART=(data||[]).find(x=>x.key==='art')?.value||{};const h=route();setArt(h.startsWith('ort-')?h.slice(4):null)}
+async function loadSettings(){const {data,error}=await sb.from('settings').select('*');SETTINGS_OK=!error;if(error)return;const k=(data||[]).find(x=>x.key==='kinds');setKinds(k?.value);ART=(data||[]).find(x=>x.key==='art')?.value||{};ALIAS=(data||[]).find(x=>x.key==='alias')?.value||{};FZ=null;const h=route();setArt(h.startsWith('ort-')?h.slice(4):null)}
 async function saveKinds(list){const {error}=await sb.from('settings').upsert({key:'kinds',value:list,upd:Date.now()});if(error){toast('Speichern fehlgeschlagen: '+error.message);return false}setKinds(list);rerender();return true}
 function kindsDlg(){
   const used=k=>[...LOCS.values()].filter(l=>l.kind===k).length;

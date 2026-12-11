@@ -136,3 +136,10 @@ main:has(#artbg) .lt tbody tr{background:color-mix(in srgb,var(--bg) 70%,transpa
 .lpres{position:absolute;top:10px;right:10px;font-size:11px;font-weight:700;background:#30a46c;color:#fff;border-radius:999px;padding:2px 8px}
 .thumb{width:34px;height:50px;object-fit:cover;border-radius:3px;flex:none;margin-right:10px;background:var(--hover);box-shadow:0 1px 3px #0005}
 .ac li .thumb{margin-right:4px}
+dialog.wide{width:min(1000px,96vw)}
+.impd{border-top:1px solid var(--line);padding-top:12px;display:grid;gap:8px}
+table.imp td{padding:6px;vertical-align:top}table.imp td:first-child{width:70px}table.imp td:nth-child(2){width:28%}
+table.imp tr.unsure td{background:color-mix(in srgb,var(--gold) 10%,transparent)}
+table.imp select{font-size:15px}table.imp .ac input{min-height:36px;font-size:14px;padding:4px 10px}
+details summary{cursor:pointer;color:var(--mut);padding:6px 0}
+@media(max-width:600px){table.imp tr{display:grid;grid-template-columns:70px 1fr;gap:4px}table.imp td:nth-child(3){grid-column:1/3}table.imp td:nth-child(2){width:auto}}
