@@ -725,19 +725,19 @@ const SEC={main:'Main Deck',extra:'Extra Deck',side:'Side Deck',rest:'Produkte &
 const r2=v=>Math.round((v||0)*100)/100;
 const fname=s=>(String(s).replace(/[\\/:*?"<>|]+/g,'_').trim()||'deck');
 
-function reportData(id){
+function reportData(id,o={pct:100,adj:true,own:true}){const pc=(+o.pct||100)/100;
   const l=LOCS.get(id),cs=locCards(id);
   const order=cs.map((e,i)=>[e,i]).sort((a,b)=>(l.kind==='deck'?(+b[0].q||0)-(+a[0].q||0):0)||cname(a[0]).localeCompare(cname(b[0]),'de'));
   const rows=[];
   for(const [sk,,g] of GRPS)for(const [e] of order){if(grpOf(e)!==g)continue;
-    const c=e.id&&card(e.id),pr=prow(e),own=e.p!=null&&e.p!=='',base=r2(baseUnit(e)),u=r2(unit(e)),q=+e.q||0;
+    const c=e.id&&card(e.id),pr=prow(e),own=e.p!=null&&e.p!=='',base=r2(baseUnit(e)),mu=o.adj?unit(e):(own?+e.p:baseUnit(e)),u=own&&o.own?r2(+e.p):r2(mu*pc),q=+e.q||0;
     const lang=LANGS.find(x=>x[0]===lgOf(e)),cond=CONDS.find(x=>x[0]===(e.c||'NM'));
     rows.push({sec:SEC[sk],grp:GN[g],q,en:cname(e),de:c?.de&&c.de!==c.en?c.de:'',code:e.s||'',rar:e.ra||'',set:pr?(SETS[pr[2]]||''):'',
       ver:e.s?'gewählt':(e.id?'günstigste':''),lang:lang?lang[1]:'',cond:cond?cond[0]+' ('+cond[1]+')':'',condK:cond?cond[0]:'NM',
-      base,adj:own?null:Math.round((adjF(e)-1)*100),own,u,sum:r2(unit(e)*q),pass:e.id||''})}
-  const tot=rows.reduce((a,x)=>a+x.sum,0),n=rows.reduce((a,x)=>a+x.q,0);
+      base,adj:own&&o.own?null:o.adj?Math.round((adjF(e)-1)*100):0,own,u,mv:r2(mu*q),sum:r2(u*q),pass:e.id||''})}
+  const tot=rows.reduce((a,x)=>a+x.sum,0),mtot=rows.reduce((a,x)=>a+x.mv,0),n=rows.reduce((a,x)=>a+x.q,0);
   const bySec={};for(const x of rows){bySec[x.sec]=bySec[x.sec]||{q:0,v:0};bySec[x.sec].q+=x.q;bySec[x.sec].v+=x.sum}
-  return {l,rows,tot:r2(tot),n,bySec,kind:KINDS[l.kind]||'',stand:fmtD(pricesUpd||printsV||cardsV),date:new Date().toLocaleDateString('de-DE')};
+  return {l,rows,tot:r2(tot),mtot:r2(mtot),pct:Math.round(pc*100),title:o.title||('Preisübersicht: '+l.name),n,bySec,kind:KINDS[l.kind]||'',stand:fmtD(pricesUpd||printsV||cardsV),date:new Date().toLocaleDateString('de-DE')};
 }
 
 /* ---------- Excel ---------- */
@@ -756,12 +756,12 @@ const colL=i=>{let s='';i++;while(i){const m=(i-1)%26;s=String.fromCharCode(65+m
 
 function toXlsx(D){
   // styles: 0 normal, 1 bold, 2 €, 3 bold €, 4 header, 5 title, 6 section, 7 percent-int, 8 muted
-  const H=['Anzahl','Karte (EN)','Deutscher Name','Bereich','Kategorie','Set-Code','Rarität','Set','Version','Sprache','Zustand','Cardmarket €/Stk','Abschlag %','Eigener Preis','Preis €/Stk','Summe €','Passcode'];
+  const H=['Anzahl','Karte (EN)','Deutscher Name','Bereich','Kategorie','Set-Code','Rarität','Set','Version','Sprache','Zustand','Cardmarket €/Stk','Abschlag %','Eigener Preis',(D.pct!==100?D.pct+' % ':'')+'Preis €/Stk','Summe €','Passcode'];
   const W=[8,34,30,11,11,13,26,34,11,22,18,15,11,12,12,12,11];
   const rows=[];const cell=(v,s=0)=>({v,s});
-  rows.push([cell('Preisübersicht: '+D.l.name,5)]);
+  rows.push([cell(D.title,5)]);
   rows.push([cell('Tag: '+D.kind+'   ·   Erstellt am '+D.date+'   ·   Preise: Cardmarket, Stand '+D.stand,8)]);
-  rows.push([cell('Karten gesamt',1),cell(D.n,1),cell(''),cell('Gesamtwert',1),cell(D.tot,3)]);
+  rows.push([cell('Karten gesamt',1),cell(D.n,1),cell(''),cell(D.pct!==100?`Wert (${D.pct} % vom Marktpreis)`:'Gesamtwert',1),cell(D.tot,3)]);if(D.pct!==100)rows.push([cell(''),cell(''),cell(''),cell('Marktwert (100 %)'),cell(D.mtot,2)]);
   for(const [k,v] of Object.entries(D.bySec))rows.push([cell(k),cell(v.q),cell(''),cell('Wert'),cell(r2(v.v),2)]);
   rows.push([]);const hdr=rows.length+1;
   rows.push(H.map(h=>cell(h,4)));
@@ -795,12 +795,12 @@ const eu=v=>pt(eur(v));
 const CC={MT:[23,162,184],NM:[92,184,92],EX:[163,196,60],GD:[232,195,48],LP:[240,160,60],PL:[232,105,47],PO:[217,54,62]};
 async function toPdf(D){
   const J=await getPdf(),doc=new J({orientation:'landscape',unit:'mm',format:'a4'}),Wd=doc.internal.pageSize.getWidth();
-  doc.setFont('helvetica','bold');doc.setFontSize(18);doc.text(pt('Preisübersicht: '+D.l.name),14,16);
+  doc.setFont('helvetica','bold');doc.setFontSize(18);doc.text(pt(D.title),14,16);
   doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(100);
   doc.text(pt(`${D.kind}  ·  Erstellt am ${D.date}  ·  Preise: Cardmarket, Stand ${D.stand}`),14,22.5);
   doc.setTextColor(0);doc.setFontSize(11);
   const secTxt=Object.entries(D.bySec).map(([k,v])=>`${k}: ${v.q} Karten, ${eur(v.v)}`).join('   ·   ');
-  doc.setFont('helvetica','bold');doc.text(pt(`${D.n} Karten  ·  Gesamtwert ${eur(D.tot)}`),14,30);
+  doc.setFont('helvetica','bold');doc.text(pt(D.pct!==100?`${D.n} Karten  ·  Wert ${eur(D.tot)} (${D.pct} % vom Marktwert ${eur(D.mtot)})`:`${D.n} Karten  ·  Gesamtwert ${eur(D.tot)}`),14,30);
   doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.text(pt(secTxt),14,35.5);
   const body=[];let sec='',grp='';
   for(const x of D.rows){
@@ -808,8 +808,8 @@ async function toPdf(D){
     if(x.grp!==grp&&!['Sonstiges','Side Deck'].includes(x.sec)){grp=x.grp;const g=D.rows.filter(r=>r.sec===sec&&r.grp===grp);body.push([{content:pt(`${grp.toUpperCase()}  (${g.reduce((a,r)=>a+r.q,0)})`),colSpan:10,styles:{halign:'left',fontStyle:'bold',fontSize:8,textColor:[110,110,110]}}])}
     body.push([x.q,pt(x.en)+(x.de?'\n'+pt(x.de):''),pt(x.code||(x.ver==='günstigste'?'günstigste':'')),pt(x.rar),pt(x.lang),{content:x.condK,_c:x.condK},x.base?eu(x.base):'',x.adj==null?'eigener':(x.adj?(x.adj>0?'+':'')+x.adj+' %':''),eu(x.u),eu(x.sum)]);
   }
-  doc.autoTable({startY:40,head:[['Anz.','Karte','Set-Code','Rarität','Sprache','Zustand','CM €/Stk','Abschlag','€/Stk','Summe']],body,
-    foot:[[{content:String(D.n),styles:{halign:'center'}},{content:'Gesamtwert',colSpan:8},{content:eu(D.tot),styles:{halign:'right'}}]],showFoot:'lastPage',
+  doc.autoTable({startY:40,head:[['Anz.','Karte','Set-Code','Rarität','Sprache','Zustand','CM €/Stk','Abschlag',D.pct!==100?D.pct+' % €/Stk':'€/Stk','Summe']],body,
+    foot:[[{content:String(D.n),styles:{halign:'center'}},{content:D.pct!==100?`Wert (${D.pct} % vom Marktpreis)`:'Gesamtwert',colSpan:8},{content:eu(D.tot),styles:{halign:'right'}}]],showFoot:'lastPage',
     theme:'grid',styles:{font:'helvetica',fontSize:8.5,cellPadding:1.6,lineColor:[220,220,225],lineWidth:.1,valign:'middle'},
     headStyles:{fillColor:[75,44,131],textColor:255,fontStyle:'bold'},footStyles:{fillColor:[75,44,131],textColor:255,fontStyle:'bold'},
     columnStyles:{0:{halign:'center',cellWidth:11},1:{cellWidth:72},2:{cellWidth:24},3:{cellWidth:38},4:{cellWidth:30},5:{halign:'center',cellWidth:16},6:{halign:'right',cellWidth:19},7:{halign:'right',cellWidth:18},8:{halign:'right',cellWidth:19},9:{halign:'right',fontStyle:'bold'}},
@@ -818,7 +818,16 @@ async function toPdf(D){
   return doc.output('blob')}
 
 function save(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
-window.priceExport=async(id,kind)=>{const D=reportData(id),base='Preisübersicht '+fname(D.l.name)+' '+today();
+window.priceExport=(id,kind)=>{const l=LOCS.get(id);if(!l)return;const P=JSON.parse(localStorage.getItem('ygo-xopt')||'{}');
+  openDlg(`<h2>${kind==='pdf'?'PDF':'Excel'}-Export: ${esc(l.name)}</h2>
+  <label>Titel<input name="title" value="${esc('Preisübersicht: '+l.name)}"></label>
+  <label>Anteil vom Marktpreis in %<input name="pct" type="number" min="1" max="200" step="1" value="${P.pct??70}" style="max-width:140px"></label>
+  <p class="mut" style="margin:-6px 0 0;font-size:13px">Standard 70 %: Jeder Kartenpreis wird mit diesem Anteil angesetzt, der Marktwert (100 %) steht zusätzlich im Kopf.</p>
+  <label class="row" style="gap:8px"><input type="checkbox" name="adj" style="width:auto"${P.adj===false?'':' checked'}>Abschläge für Zustand und Sprache einrechnen</label>
+  <label class="row" style="gap:8px"><input type="checkbox" name="own" style="width:auto"${P.own===false?'':' checked'}>Eigene Preise unverändert übernehmen</label>
+  <div class="row"><span class="sp"></span><button value="x" formnovalidate>Abbrechen</button><button class="pri" value="ok">Exportieren</button></div>`,f=>{
+    const o={pct:Math.max(1,Math.min(200,Math.round(+f.pct.value||70))),adj:f.adj.checked,own:f.own.checked};localStorage.setItem('ygo-xopt',JSON.stringify(o));runExport(id,kind,{...o,title:f.title.value.trim()})})};
+async function runExport(id,kind,o){const D=reportData(id,o),base='Preisübersicht '+fname(D.l.name)+' '+today();
   try{if(kind==='pdf'){toast('PDF wird erstellt…');save(await toPdf(D),base+'.pdf');toast('PDF gespeichert')}else{save(toXlsx(D),base+'.xlsx');toast('Excel-Datei gespeichert')}}
   catch(err){console.error(err);toast('Export fehlgeschlagen: '+err.message)}};
 window._reportData=reportData;window._toXlsx=toXlsx;
