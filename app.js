@@ -228,7 +228,7 @@ function verOpts(id){const rs=prints(id);return [{i:'',t:`Günstigste Version ·
 function verSel(e){const rs=prints(e.id);if(!rs.length)return '<span class="mut">Keine Set-Daten</span>';const o=verOpts(e.id);
   const cur=o.find(x=>x.i!==''&&rs[+x.i][0]===e.s&&rs[+x.i][1]===e.ra)||o[0];
   return `<div class="ac vac"><input class="ver" data-vs value="${esc(cur.t)}" title="${esc(cur.t)}" placeholder="Setname, Set-Kürzel oder Rarität…" autocomplete="off" aria-label="Version"><ul class="hide"></ul></div>`}
-function cellName(e){const c=e.id&&card(e.id);return `<span class="cn"><i class="fr fr-${esc(c?.f||'c')}"></i><span>${esc(cname(e))}${c?.de?`<small>${esc(c.de)}</small>`:''}${e.s?`<small class="pl">${rarBadge(e.ra)}${esc(e.s)}${e.ra&&!rarInfo(e.ra)?' · '+esc(e.ra):''}</small>`:''}${e.r?`<small>${esc(e.r)}</small>`:''}${e.pr?`<small>Produkt · ${esc(PROD.get(+e.pr)?.[2]||'')}</small>`:e.z?'<small>Zubehör, Preis manuell</small>':!e.id?'<small>Eigener Eintrag, Preis manuell</small>':''}</span></span>`}
+function cellName(e){const c=e.id&&card(e.id);return `<span class="cn"${e.id?` data-cid="${+e.id}" data-art="${esc(String(artId(e)))}"`:''}><i class="fr fr-${esc(c?.f||'c')}"></i><span>${esc(cname(e))}${c?.de?`<small>${esc(c.de)}</small>`:''}${e.s?`<small class="pl">${rarBadge(e.ra)}${esc(e.s)}${e.ra&&!rarInfo(e.ra)?' · '+esc(e.ra):''}</small>`:''}${e.r?`<small>${esc(e.r)}</small>`:''}${e.pr?`<small>Produkt · ${esc(PROD.get(+e.pr)?.[2]||'')}</small>`:e.z?'<small>Zubehör, Preis manuell</small>':!e.id?'<small>Eigener Eintrag, Preis manuell</small>':''}</span></span>`}
 
 let oF={q:'',k:'',s:'name',f:'',c:false,g:true};
 function deckCnt(id){const c={MD:0,ED:0,SD:0,X:0};for(const e of locCards(id)){const q=+e.q||0,g=grpOf(e);if(g==='D')c.SD+=q;else if(/^[mST]$/.test(g))c.MD+=q;else if(/^[fsxl]$/.test(g))c.ED+=q;else c.X+=q}return c}
@@ -532,6 +532,25 @@ function exportLoc(id){const l=LOCS.get(id),{main,extra,side,skip}=deckParts(id)
 const withArts=L=>L.flatMap(c=>{const A=artsOf(c.id);return A.length>1?[c,...A.slice(1).map((a,k)=>({...c,art:a,alt:k+1,altn:A.length}))]:[c]});
 let LASTADD=null;
 window.addEventListener('hashchange',()=>{if(LASTADD&&location.hash!=='#ort-'+LASTADD.loc)LASTADD=null});
+/* Hover-Vorschau mit englischem Kartentext */
+let TEXTS=null,TXP=null;
+function loadTexts(){if(!TXP)TXP=fetch('data/texts.json',{cache:'no-cache'}).then(r=>r.json()).then(j=>{TEXTS=j.t||{}}).catch(()=>{TEXTS={};TXP=null});return TXP}
+function tipHtml(id,art){const c=card(id),m=+(ALT[id]||id),t=TEXTS?.[m]||TEXTS?.[id];if(!c&&!t)return '';
+  const st=t?[t[6],t[5],t[4]!=null?(/link/i.test(t[0])?'LINK-':'★ ')+t[4]:'',t[7]!=null?'Scale '+t[7]:''].filter(Boolean).join(' · '):'';
+  const ad=t&&t[2]!=null?`ATK ${t[2]}${t[3]!=null?' / DEF '+t[3]:''}`:'';
+  const big=a=>/^ca-/.test(a)?thumbUrl(a):`https://images.ygoprodeck.com/images/cards/${+a}.jpg`;
+  return `<img src="${big(art||m)}" alt="" referrerpolicy="no-referrer" onerror="this.style.display='none'"><div><b>${esc(c?.en||'')}</b>${t?`<small>${esc(t[0])}${st?' · '+esc(st):''}</small>`:''}${t?`<p>${esc(t[1]).replace(/\r?\n/g,'<br>')}</p>`:'<p class="mut">Text wird geladen…</p>'}${ad?`<small class="tad">${ad}</small>`:''}</div>`}
+const TIP={el:null,id:0,art:0};
+function tipPlace(x,y){const el=TIP.el;if(!el)return;const w=el.offsetWidth,h=el.offsetHeight;let l=x+18,t=y+14;if(l+w>innerWidth-8)l=Math.max(8,x-w-18);if(t+h>innerHeight-8)t=Math.max(8,innerHeight-h-8);el.style.left=l+'px';el.style.top=t+'px'}
+{
+  document.addEventListener('pointerover',e=>{if(e.pointerType!=='mouse')return;const n=e.target.closest?.('[data-cid]');if(!n){if(TIP.el&&!e.target.closest?.('#ctip')){TIP.el.remove();TIP.el=null;TIP.id=0}return}
+    const id=+n.dataset.cid,art=n.dataset.art||'';if(TIP.el&&TIP.id===id&&TIP.art===art)return;TIP.id=id;TIP.art=art;
+    if(!TIP.el){TIP.el=document.createElement('div');TIP.el.id='ctip';TIP.el.className='ctip';document.body.append(TIP.el)}
+    TIP.el.innerHTML=tipHtml(id,AN(art||0)||0);tipPlace(e.clientX,e.clientY);
+    if(!TEXTS)loadTexts().then(()=>{if(TIP.el&&TIP.id===id){TIP.el.innerHTML=tipHtml(id,AN(art||0)||0)}})});
+  document.addEventListener('mousemove',e=>{if(TIP.el)tipPlace(e.clientX,e.clientY)},{passive:true});
+  addEventListener('scroll',()=>{if(TIP.el){TIP.el.remove();TIP.el=null;TIP.id=0}},{passive:true});
+}
 function againPop(name,q,more){let el=$('#again');clearTimeout(againPop.t);if(!name){el?.remove();return}
   if(!el){el=document.createElement('div');el.id='again';el.className='again';document.body.append(el)}
   const place=()=>{const r=$('#add')?.getBoundingClientRect();if(!r){el.remove();return}el.style.left=(r.left+scrollX)+'px';el.style.top=(r.bottom+scrollY+6)+'px'};
@@ -541,7 +560,7 @@ function againPop(name,q,more){let el=$('#again');clearTimeout(againPop.t);if(!n
   draw(q);place();arm()}
 window.addEventListener('hashchange',()=>againPop());
 function autocomplete(inp,ul,pick,xtra){
-  let res=[],sel=0;const show=()=>{ul.classList.toggle('hide',!res.length);ul.innerHTML=res.map((c,i)=>c.kind==='p'?`<li data-i="${i}" class="${i===sel?'on':''}"><span class="pico">📦</span><span>${esc(c.p[1])}<small class="mut" style="display:block;font-size:13px">Produkt · ${esc(c.p[2])}</small></span><span class="num eur">${c.p[3]!=null?esc(eur(c.p[3])):'kein Preis'}</span></li>`:c.kind==='z'?`<li data-i="${i}" class="${i===sel?'on':''}"><span class="pico">＋</span><span>„${esc(c.n)}“ als Zubehör hinzufügen<small class="mut" style="display:block;font-size:13px">z. B. Playmat, Sleeves, Deckbox, Münzen, Würfel – Preis trägst du selbst ein</small></span></li>`:`<li data-i="${i}" class="${i===sel?'on':''}${c.alt?' altr':''}">${thumbImg(c.art||c.id)}<i class="fr fr-${esc(c.f)}"></i><span>${esc(c.en)}${c.alt?`<small class="mut" style="display:block;font-size:13px">Alternatives Artwork${c.alt>1||c.altn>2?' '+c.alt:''}</small>`:c.de?`<small class="mut" style="display:block;font-size:13px">${esc(c.de)}</small>`:''}</span><span class="num eur">${esc(eur(mkt(c.id)))}</span></li>`).join('')};
+  let res=[],sel=0;const show=()=>{ul.classList.toggle('hide',!res.length);ul.innerHTML=res.map((c,i)=>c.kind==='p'?`<li data-i="${i}" class="${i===sel?'on':''}"><span class="pico">📦</span><span>${esc(c.p[1])}<small class="mut" style="display:block;font-size:13px">Produkt · ${esc(c.p[2])}</small></span><span class="num eur">${c.p[3]!=null?esc(eur(c.p[3])):'kein Preis'}</span></li>`:c.kind==='z'?`<li data-i="${i}" class="${i===sel?'on':''}"><span class="pico">＋</span><span>„${esc(c.n)}“ als Zubehör hinzufügen<small class="mut" style="display:block;font-size:13px">z. B. Playmat, Sleeves, Deckbox, Münzen, Würfel – Preis trägst du selbst ein</small></span></li>`:`<li data-i="${i}" data-cid="${+c.id}" class="${i===sel?'on':''}${c.alt?' altr':''}">${thumbImg(c.art||c.id)}<i class="fr fr-${esc(c.f)}"></i><span>${esc(c.en)}${c.alt?`<small class="mut" style="display:block;font-size:13px">Alternatives Artwork${c.alt>1||c.altn>2?' '+c.alt:''}</small>`:c.de?`<small class="mut" style="display:block;font-size:13px">${esc(c.de)}</small>`:''}</span><span class="num eur">${esc(eur(mkt(c.id)))}</span></li>`).join('')};
   inp.oninput=()=>{res=search(inp.value);if(xtra){const v=inp.value.trim();res=[...res,...psearch(v).map(p=>({kind:'p',p}))];if(v.length>=2)res.push({kind:'z',n:v})}sel=0;show()};
   inp.onkeydown=e=>{if(e.key==='ArrowDown'){sel=Math.min(sel+1,res.length-1);show();e.preventDefault()}else if(e.key==='ArrowUp'){sel=Math.max(sel-1,0);show();e.preventDefault()}else if(e.key==='Enter'&&res[sel]){e.preventDefault();pick(res[sel]);inp.value='';res=[];show()}else if(e.key==='Escape'){res=[];show()}};
   ul.onmousedown=e=>{const li=e.target.closest('li');if(li){e.preventDefault();pick(res[+li.dataset.i]);inp.value='';res=[];show();inp.focus()}};

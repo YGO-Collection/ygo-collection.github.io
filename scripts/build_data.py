@@ -41,6 +41,12 @@ for c in en:
     for im in c.get('card_images', []):
         if im['id'] != c['id']: alt[im['id']] = c['id']
 
+# ---- texts.json: englischer Kartentext fuer die Hover-Vorschau [Typ, Text, ATK, DEF, Stufe/Link, Typ/Rasse, Attribut, Pendel-Scale]
+texts = {}
+for c in en:
+    t = c.get('humanReadableCardType') or c.get('type', '')
+    lv = c.get('level') if c.get('level') is not None else c.get('linkval')
+    texts[c['id']] = [t, c.get('desc', ''), c.get('atk'), c.get('def'), lv, c.get('race', ''), c.get('attribute', ''), c.get('scale')]
 # ---- prints.json: pro Karte [Set-Code, Raritaet, Set-Index, Cardmarket idProduct, Preistrend, exakt?]
 def nm(s): s = html.unescape(s).replace('""', '"'); return re.sub(r'[^a-z0-9]+', ' ', s.lower()).strip()
 cm = collections.defaultdict(lambda: collections.defaultdict(list))
@@ -123,6 +129,7 @@ for rows in out.values():
 os.makedirs(OUT, exist_ok=True)
 stand = pgj.get('createdAt', '')[:10]
 json.dump({'v': stand, 'cards': cards, 'alt': alt}, open(os.path.join(OUT, 'cards.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
+json.dump({'v': stand, 't': texts}, open(os.path.join(OUT, 'texts.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
 json.dump({'v': stand, 'sets': setnames, 'p': out}, open(os.path.join(OUT, 'prints.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
 # ---- products.json: versiegelte Produkte [idProduct, Name, Kategorie, Preistrend]
 CAT = {'Yugioh Booster':'Booster','Yugioh Display':'Display','Yugioh Structure Deck':'Structure Deck','Yugioh Special Edition':'Special Edition','Yugioh Promo Products':'Promo','Yugioh Starter Deck':'Starter Deck','Yugioh Collector Tins':'Tin','Yugioh Lot':'Lot','Yugioh Event Tickets':'Event-Ticket'}
