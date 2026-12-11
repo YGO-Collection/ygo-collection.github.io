@@ -112,3 +112,14 @@ pre,.scroll{overflow-x:auto}html{scroll-padding-top:72px}
 @media(max-width:600px){.kc{grid-template-columns:1fr}}
 .pal button.auto{font-size:12px;font-weight:700;color:#fff;text-shadow:0 1px 2px #0008}
 .tag{background:color-mix(in srgb,var(--k,transparent) 16%,transparent);border-color:color-mix(in srgb,var(--k,var(--line)) 55%,var(--line))}
+main{position:relative;isolation:isolate}
+#artbg{position:absolute;left:0;right:0;bottom:0;top:min(260px,30vh);z-index:-1;display:flex;overflow:hidden;pointer-events:none;opacity:var(--ao,.35);
+  -webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 30%);mask-image:linear-gradient(to bottom,transparent 0,#000 30%)}
+#artbg img{flex:1 1 0;min-width:0;height:100%;object-fit:cover;display:block}
+#artbg::after{content:"";position:absolute;inset:0;background:linear-gradient(to bottom,var(--bg) 0%,transparent 60%,color-mix(in srgb,var(--bg) 40%,transparent) 100%)}
+main:has(#artbg){min-height:100vh}
+main:has(#artbg) .lt tbody tr{background:color-mix(in srgb,var(--bg) 70%,transparent)}
+.arts{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;max-height:50vh;overflow:auto}
+.art{position:relative;padding:0;border:2px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card);display:grid;min-height:auto;font-weight:500;font-size:12px;text-align:left}
+.art img{width:100%;aspect-ratio:1;object-fit:cover;display:block;background:var(--hover)}.art span{padding:4px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.art.on{border-color:var(--acc)}.art b{position:absolute;top:6px;right:6px;background:var(--acc);color:var(--acc-ink);border-radius:999px;width:24px;height:24px;display:grid;place-items:center;font-size:13px}

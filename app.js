@@ -118,7 +118,7 @@ function route(){const h=location.hash.slice(1)||'uebersicht';
   for(const a of document.querySelectorAll('#nav a'))a.classList.toggle('on',a.getAttribute('href')==='#'+(h.startsWith('ort-')?'orte':h));
   return h}
 function render(){
-  const h=route(),v=$('#view');
+  const h=route(),v=$('#view');setArt(h.startsWith('ort-')?h.slice(4):null);
   if(!sb)return vSetup(v);if(!SESSION)return vLogin(v);if(ROLE===null)return vNoAccess(v);
   if(!CARDS.size||!locsReady){v.innerHTML='<p class="mut">Lädt …</p>';return}
   if(h==='mitglieder')return vMembers(v);
@@ -180,19 +180,38 @@ function locDialog(id){
 }
 let LC={};try{LC=JSON.parse(localStorage.getItem('ygo-lc')||'{}')}catch(e){}
 const locCol=(id,l)=>{l=l||LOCS.get(id)||{};return l.color||LC[id]||`var(--k-${l.kind in KINDS?l.kind:'other'})`};
+let ART={};
+const artUrl=id=>`https://images.ygoprodeck.com/images/cards_cropped/${+id}.jpg`;
+function setArt(id){let el=$('#artbg');const a=id&&ART[id];
+  if(!a||!a.ids?.length){el?.remove();return}
+  if(!el){el=document.createElement('div');el.id='artbg';el.setAttribute('aria-hidden','true');document.querySelector('main').prepend(el)}
+  const key=a.ids.join(',')+'|'+a.o;if(el.dataset.k===key)return;el.dataset.k=key;
+  el.style.setProperty('--ao',a.o??.35);el.innerHTML=a.ids.map(c=>`<img src="${artUrl(c)}" alt="" loading="lazy" referrerpolicy="no-referrer">`).join('')}
+function artDlg(id){
+  const cur=ART[id]||{ids:[],o:.35};let sel=[...(cur.ids||[])];
+  const ids=[...new Set(locCards(id).filter(e=>e.id).map(e=>+(ALT[e.id]||e.id)))];
+  const draw=()=>{$('#dlgf').innerHTML=`<h2>Hintergrund</h2><p class="mut" style="margin:0">Wähle 1 bis 5 Karten. Ihre Artworks erscheinen nebeneinander im unteren Bereich dieser Seite (${sel.length}/5 gewählt).</p>
+    ${SETTINGS_OK===false?'<div class="note">Zum Speichern muss einmal die Datei <b>supabase/erweiterung.sql</b> ausgeführt werden.</div>':''}
+    <div class="arts">${ids.map(c=>{const i=sel.indexOf(c);return `<button type="button" class="art${i>=0?' on':''}" data-c="${c}"><img src="${artUrl(c)}" alt="" referrerpolicy="no-referrer"><span>${esc(card(c)?.en||'')}</span>${i>=0?`<b>${i+1}</b>`:''}</button>`}).join('')||'<p class="mut">Das Deck hat noch keine Karten.</p>'}</div>
+    <label>Stärke<select id="ao">${[[.2,'Dezent'],[.35,'Mittel'],[.55,'Kräftig'],[.8,'Sehr kräftig']].map(([v,n])=>`<option value="${v}"${+cur.o===v?' selected':''}>${n}</option>`).join('')}</select></label>
+    <div class="row"><button type="button" class="ghost" id="anone">Kein Hintergrund</button><span class="sp"></span><button value="x" formnovalidate>Abbrechen</button><button class="pri" value="ok">Speichern</button></div>`;
+    for(const b of document.querySelectorAll('#dlgf .art'))b.onclick=()=>{const c=+b.dataset.c,i=sel.indexOf(c);if(i>=0)sel.splice(i,1);else if(sel.length<5)sel.push(c);else{toast('Höchstens 5 Karten');return}const o=$('#ao').value;draw();$('#ao').value=o};
+    $('#anone').onclick=()=>{sel=[];draw()}};
+  openDlg('',async f=>{const next={...ART};if(sel.length)next[id]={ids:sel,o:+$('#ao').value};else delete next[id];
+    const {error}=await sb.from('settings').upsert({key:'art',value:next,upd:Date.now()});if(error){toast('Speichern fehlgeschlagen: '+error.message);return}ART=next;setArt(id)});draw()}
 let curLoc=null,lF={q:'',s:'val',nv:false};
 function vOrt(v,id){
   const l=LOCS.get(id);if(!l){v.innerHTML='<p>Diesen Ort gibt es nicht (mehr). <a href="#orte">Zurück</a></p>';return}
   curLoc=id;
   v.innerHTML=`<p><a href="#orte">← Alle Decks &amp; Orte</a></p>
-  <div class="row" style="margin-bottom:6px"><i class="fr" style="height:34px;background:${esc(locCol(id,l))}"></i><h2 style="margin:0">${esc(l.name)}</h2><span class="tag" style="--k:${esc(locCol(id,l))}">${esc(KINDS[l.kind]||'')}</span><span class="sp"></span><button class="ghost rw" id="edl">Bearbeiten</button></div>
+  <div class="row" style="margin-bottom:6px"><i class="fr" style="height:34px;background:${esc(locCol(id,l))}"></i><h2 style="margin:0">${esc(l.name)}</h2><span class="tag" style="--k:${esc(locCol(id,l))}">${esc(KINDS[l.kind]||'')}</span><span class="sp"></span><button class="ghost rw" id="artb">Hintergrund</button><button class="ghost rw" id="edl">Bearbeiten</button></div>
   ${l.note?`<p class="mut" style="margin:0 0 6px">${esc(l.note)}</p>`:''}
   <p style="margin:0 0 18px"><span id="lsum"></span></p>
   <div class="row rw" style="margin-bottom:14px"><div class="ac" style="flex:1 1 280px"><input id="add" placeholder="Karte hinzufügen (deutscher oder englischer Name)…" autocomplete="off"><ul id="acl" class="hide"></ul></div><button id="foto">Fotos erkennen</button><button id="imp">Liste einfügen</button><button id="exp">Liste kopieren</button></div>
   <div class="row" style="margin-bottom:10px"><input id="lq" placeholder="In dieser Liste suchen…" style="flex:2 1 200px" value="${esc(lF.q)}"><select id="lso" style="flex:1 1 160px">${[['val','Summe absteigend'],['unit','Preis/Stück absteigend'],['name','Name A–Z'],['q','Anzahl absteigend'],['set','Set-Code'],['frame','Kartenart']].map(([k,n])=>`<option value="${k}"${lF.s===k?' selected':''}>${n}</option>`).join('')}</select><label class="row" style="gap:6px;flex:0 0 auto;font-size:15px"><input type="checkbox" id="lnv" style="width:auto;min-height:auto"${lF.nv?' checked':''}> nur ohne Version</label></div>
   <div id="ltab"></div>`;
   $('#lq').oninput=e=>{lF.q=e.target.value;drawLoc(true);$('#lq').focus()};$('#lso').onchange=e=>{lF.s=e.target.value;drawLoc(true)};$('#lnv').onchange=e=>{lF.nv=e.target.checked;drawLoc(true)};
-  $('#edl').onclick=()=>locDialog(id);$('#imp').onclick=()=>importDlg(id);$('#foto').onclick=()=>{importDlg(id);$('#pics').click()};$('#exp').onclick=()=>exportLoc(id);
+  $('#edl').onclick=()=>locDialog(id);$('#artb').onclick=()=>artDlg(id);$('#imp').onclick=()=>importDlg(id);$('#foto').onclick=()=>{importDlg(id);$('#pics').click()};$('#exp').onclick=()=>exportLoc(id);
   autocomplete($('#add'),$('#acl'),c=>{editCards(id,cs=>{const e=cs.find(x=>sameV(x,{id:c.id}));if(e)e.q=(+e.q||0)+1;else cs.push({id:c.id,q:1})});drawLoc(true)});
   drawLoc(true);
 }
@@ -392,7 +411,7 @@ function accDlg(first){openDlg(`<h2>${first?'Wie möchtest du heißen?':'Konto'}
   async f=>{const {data,error}=await sb.auth.updateUser({data:{username:f.un.value.trim()}});if(error){toast('Fehler: '+error.message);return}if(data?.user)SESSION={...SESSION,user:data.user};setRole(ROLE);toast('Benutzername gespeichert')});
   if(first)$('#dlgf').querySelector('button[value=x]').addEventListener('click',()=>localStorage.setItem('ygo-unskip','1'));
   if(!first){$('#pwc').onclick=()=>{$('#dlg').close();pwDlg()};$('#out').onclick=async()=>{await sb.auth.signOut();location.reload()}}}
-async function loadSettings(){const {data,error}=await sb.from('settings').select('*');SETTINGS_OK=!error;if(error)return;const k=(data||[]).find(x=>x.key==='kinds');setKinds(k?.value)}
+async function loadSettings(){const {data,error}=await sb.from('settings').select('*');SETTINGS_OK=!error;if(error)return;const k=(data||[]).find(x=>x.key==='kinds');setKinds(k?.value);ART=(data||[]).find(x=>x.key==='art')?.value||{};const h=route();setArt(h.startsWith('ort-')?h.slice(4):null)}
 async function saveKinds(list){const {error}=await sb.from('settings').upsert({key:'kinds',value:list,upd:Date.now()});if(error){toast('Speichern fehlgeschlagen: '+error.message);return false}setKinds(list);rerender();return true}
 function kindsDlg(){
   const used=k=>[...LOCS.values()].filter(l=>l.kind===k).length;
