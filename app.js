@@ -63,7 +63,7 @@ const condB=k=>{const c=CONDS.find(x=>x[0]===(k||'NM'))||CONDS[1];return `<span 
 const adjF=e=>(1+((e.c&&ADJ.c?.[e.c])||0)/100)*(1+((e.lg&&ADJ.l?.[e.lg])||0)/100);
 const baseUnit=e=>{if(e.pr)return PROD.get(+e.pr)?.[3]||0;if(!e.id)return 0;if(e.pid&&PRICES['p'+e.pid]!=null)return PRICES['p'+e.pid];const r=prow(e);if(r&&r[4]!=null)return r[4];return mkt(e.id)};
 const unit=e=>{if(e.p!=null&&e.p!=='')return +e.p;return Math.max(0,baseUnit(e)*adjF(e))};
-const sameV=(a,b)=>a.id===b.id&&(a.pr||0)==(b.pr||0)&&!!a.z===!!b.z&&(a.n||'')===(b.n||'')&&(a.s||'')===(b.s||'')&&(a.ra||'')===(b.ra||'')&&(a.r||'')===(b.r||'')&&(a.c||'')===(b.c||'')&&(a.lg||'')===(b.lg||'')&&a.p==b.p;
+const sameV=(a,b)=>a.id===b.id&&!!a.sd===!!b.sd&&(a.pr||0)==(b.pr||0)&&!!a.z===!!b.z&&(a.n||'')===(b.n||'')&&(a.s||'')===(b.s||'')&&(a.ra||'')===(b.ra||'')&&(a.r||'')===(b.r||'')&&(a.c||'')===(b.c||'')&&(a.lg||'')===(b.lg||'')&&a.p==b.p;
 const cname=e=>e.pr?(PROD.get(+e.pr)?.[1]||e.n||'Produkt #'+e.pr):e.id?(card(e.id)?.en||('#'+e.id)):(e.n||'?');
 function search(q,n=12){
   q=norm(q);if(q.length<2)return[];const out=[];
@@ -211,6 +211,8 @@ function verSel(e){const rs=prints(e.id);if(!rs.length)return '<span class="mut"
 function cellName(e){const c=e.id&&card(e.id);return `<span class="cn"><i class="fr fr-${esc(c?.f||'c')}"></i><span>${esc(cname(e))}${c?.de?`<small>${esc(c.de)}</small>`:''}${e.s?`<small class="pl">${rarBadge(e.ra)}${esc(e.s)}${e.ra&&!rarInfo(e.ra)?' · '+esc(e.ra):''}</small>`:''}${e.r?`<small>${esc(e.r)}</small>`:''}${e.pr?`<small>Produkt · ${esc(PROD.get(+e.pr)?.[2]||'')}</small>`:e.z?'<small>Zubehör, Preis manuell</small>':!e.id?'<small>Eigener Eintrag, Preis manuell</small>':''}</span></span>`}
 
 let oF={q:'',k:'',s:'name',f:'',c:false,g:true};
+function deckCnt(id){const c={MD:0,ED:0,SD:0,X:0};for(const e of locCards(id)){const q=+e.q||0,g=grpOf(e);if(g==='D')c.SD+=q;else if(/^[mST]$/.test(g))c.MD+=q;else if(/^[fsxl]$/.test(g))c.ED+=q;else c.X+=q}return c}
+function cntLabel(id,l){if(l.kind!=='deck')return `${locCount(id)} Karten`;const c=deckCnt(id),p=[];for(const k of ['MD','ED','SD'])if(c[k])p.push(`<b>${k}</b> ${c[k]}`);if(c.X)p.push(`+${c.X} sonst.`);return p.join(' · ')||'leer'}
 function vOrte(v){
   v.innerHTML=`<div class="row" style="margin-bottom:16px"><h2 style="margin:0">Decks &amp; Orte</h2><span class="sp"></span><label class="btn rw" style="display:inline-flex;align-items:center;cursor:pointer">Excel-Import<input type="file" id="ximp" accept=".xlsx,.csv,.txt,.ydk" multiple style="display:none"></label><button class="rw" id="adjb">Zustand &amp; Sprache</button><button class="rw" id="kinds">Typen</button><button class="pri rw" id="newloc">Neu anlegen</button></div>
   <div class="row" style="margin-bottom:16px"><input id="oq" placeholder="Suchen…" style="flex:2 1 200px" value="${esc(oF.q)}"><select id="ok" style="flex:1 1 140px"><option value="">Alle Typen</option>${Object.entries(KINDS).map(([k,n])=>`<option value="${k}"${oF.k===k?' selected':''}>${n}</option>`).join('')}</select><select id="of" style="flex:1 1 140px">${[['','Alle'],['full','Mit Karten'],['empty','Leer'],['nover','Mit Karten ohne Version']].map(([k,n])=>`<option value="${k}"${oF.f===k?' selected':''}>${n}</option>`).join('')}</select><select id="os" style="flex:1 1 140px">${[['name','Name A–Z'],['name-','Name Z–A'],['val','Wert absteigend'],['val-','Wert aufsteigend'],['cnt','Meiste Karten'],['cnt-','Wenigste Karten'],['upd','Zuletzt geändert'],['kind','Nach Typ']].map(([k,n])=>`<option value="${k}"${oF.s===k?' selected':''}>${n}</option>`).join('')}</select><label class="row" style="gap:6px;flex:0 0 auto;font-size:15px"><input type="checkbox" id="oc" style="width:auto;min-height:auto"${oF.c?' checked':''}> auch Karten durchsuchen</label><label class="row" style="gap:6px;flex:0 0 auto;font-size:15px"><input type="checkbox" id="og" style="width:auto;min-height:auto"${oF.g?' checked':''}> nach Typ gruppieren</label></div><div id="locs"></div>`;
@@ -221,7 +223,7 @@ function vOrte(v){
     const byName=(a,b)=>a[1].name.localeCompare(b[1].name,'de');
     const S={name:byName,'name-':(a,b)=>-byName(a,b),val:(a,b)=>locVal(b[0])-locVal(a[0]),'val-':(a,b)=>locVal(a[0])-locVal(b[0]),cnt:(a,b)=>locCount(b[0])-locCount(a[0]),'cnt-':(a,b)=>locCount(a[0])-locCount(b[0]),upd:(a,b)=>(b[1].upd||0)-(a[1].upd||0),kind:(a,b)=>kidx(a[1].kind)-kidx(b[1].kind)||byName(a,b)};
     const ko=l=>kidx(l.kind in KINDS?l.kind:'other');L.sort((a,b)=>(oF.g?ko(a[1])-ko(b[1]):0)||(S[oF.s]||byName)(a,b));
-    const card1=([id,l])=>`<a class="loc" data-id="${esc(id)}" href="#ort-${esc(id)}" style="--k:${esc(locCol(id,l))}"><h3>${esc(l.name)}</h3><div class="row"><span class="tag">${esc(KINDS[l.kind]||'Sonstiges')}</span><span class="mut">${locCount(id)} Karten</span><span class="sp"></span><b class="eur">${esc(eur(locVal(id)))}</b></div>${l.note?`<div class="mut" style="margin-top:6px">${esc(l.note)}</div>`:''}</a>`;
+    const card1=([id,l])=>`<a class="loc" data-id="${esc(id)}" href="#ort-${esc(id)}" style="--k:${esc(locCol(id,l))}"><h3>${esc(l.name)}</h3><div class="row"><span class="tag">${esc(KINDS[l.kind]||'Sonstiges')}</span><span class="mut dcnt">${cntLabel(id,l)}</span><span class="sp"></span><b class="eur">${esc(eur(locVal(id)))}</b></div>${l.note?`<div class="mut" style="margin-top:6px">${esc(l.note)}</div>`:''}</a>`;
     let html='';if(!L.length)html='<p class="mut">Keine Treffer.</p>';else if(!oF.g)html=`<div class="locs">${L.map(card1).join('')}</div>`;
     else for(const k of Object.keys(KINDS)){const G=L.filter(([,l])=>(l.kind in KINDS?l.kind:'other')===k);if(!G.length)continue;
       html+=`<h3 class="kgh"><i class="fr" style="height:22px;background:var(--k-${k})"></i>${esc(KINDS[k])} <span class="mut">(${G.length} · ${esc(eur(G.reduce((a,[id])=>a+locVal(id),0)))})</span></h3><div class="locs">${G.map(card1).join('')}</div>`}
@@ -328,8 +330,8 @@ function drawPresence(){
   for(const t of document.querySelectorAll('.loc[data-id]')){const n=PRES.filter(p=>p.loc===t.dataset.id);let b=t.querySelector('.lpres');
     if(!n.length){b?.remove();continue}if(!b){b=document.createElement('span');b.className='lpres';t.append(b)}b.title=n.map(p=>p.n).join(', ');b.textContent=n.map(p=>initials(p.n)).join(' ')}}
 let curLoc=null,lF={q:'',s:'name',nv:false,g:true};
-const GRPS=[['main','Main Deck','m','Monster'],['main','Main Deck','S','Zauber'],['main','Main Deck','T','Fallen'],['extra','Extra Deck','f','Fusion'],['extra','Extra Deck','s','Synchro'],['extra','Extra Deck','x','XYZ'],['extra','Extra Deck','l','Link'],['rest','Produkte & Zubehör','P','Produkte'],['rest','Produkte & Zubehör','Z','Zubehör'],['rest2','Sonstiges','o','Sonstiges']];
-const grpOf=e=>{if(e.pr)return 'P';if(e.z)return 'Z';const f=(e.id&&card(e.id)?.f)||'';if(f==='S'||f==='T')return f;if(f==='l')return 'l';if(/^[fsx]/.test(f))return f[0];if(/^[ner]/.test(f))return 'm';return 'o'};
+const GRPS=[['main','Main Deck','m','Monster'],['main','Main Deck','S','Zauber'],['main','Main Deck','T','Fallen'],['extra','Extra Deck','f','Fusion'],['extra','Extra Deck','s','Synchro'],['extra','Extra Deck','x','XYZ'],['extra','Extra Deck','l','Link'],['side','Side Deck','D','Side Deck'],['rest','Produkte & Zubehör','P','Produkte'],['rest','Produkte & Zubehör','Z','Zubehör'],['rest2','Sonstiges','o','Sonstiges']];
+const grpOf=e=>{if(e.sd)return 'D';if(e.pr)return 'P';if(e.z)return 'Z';const f=(e.id&&card(e.id)?.f)||'';if(f==='S'||f==='T')return f;if(f==='l')return 'l';if(/^[fsx]/.test(f))return f[0];if(/^[ner]/.test(f))return 'm';return 'o'};
 function vOrt(v,id){
   const l=LOCS.get(id);if(!l){v.innerHTML='<p>Diesen Ort gibt es nicht (mehr). <a href="#orte">Zurück</a></p>';return}
   if(curLoc!==id||!lF.s)lF.s=l.kind==='deck'?'qn':'name';curLoc=id;setTimeout(drawChart);
@@ -348,7 +350,7 @@ function vOrt(v,id){
 function grouped(order){const out=[];let sec='';
   for(const [sk,sn,g,gn] of GRPS){const rows=order.filter(([e])=>grpOf(e)===g);if(!rows.length)continue;
     if(sec!==sk){sec=sk;const all=order.filter(([e])=>GRPS.find(x=>x[2]===grpOf(e))[0]===sk);out.push({h:`<tr class="gsec"><td colspan="6">${sn} <span class="mut">(${all.reduce((a,[e])=>a+(+e.q||0),0)})</span></td></tr>`})}
-    if(sk!=='rest2')out.push({h:`<tr class="grp"><td colspan="6">${gn} <span class="mut">(${rows.reduce((a,[e])=>a+(+e.q||0),0)})</span></td></tr>`});
+    if(sk!=='rest2'&&sk!=='side')out.push({h:`<tr class="grp"><td colspan="6">${gn} <span class="mut">(${rows.reduce((a,[e])=>a+(+e.q||0),0)})</span></td></tr>`});
     for(const r of rows)out.push({row:r})}
   return out}
 function drawLoc(force){
@@ -364,7 +366,7 @@ function drawLoc(force){
   <td><input class="q" type="number" ${isDeck(curLoc)?'min="1" max="3"':'min="0"'} inputmode="numeric" value="${esc(e.q)}" data-f="q" aria-label="Anzahl"></td><td><span class="cn">${e.id?`<img class="thumb" src="${thumbUrl(e.id)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">`:''}${cellName(e)}</span>${e.pr?prodInh(e):''}</td>
   <td>${e.id?verSel(e):''}${lcSel(e)}</td>
   <td class="num"><input class="pr" inputmode="decimal" value="${e.p!=null?esc(String(e.p).replace('.',',')):''}" placeholder="${esc(unit({...e,p:null}).toFixed(2).replace('.',','))}" data-f="p" aria-label="Eigener Preis"></td>
-  <td class="num eur">${esc(eur(unit(e)*e.q))}</td><td class="num">${e.id||e.pr||e.z?'':'<button type="button" class="sm rw" data-a="map">Zuordnen</button>'}<button type="button" class="sm ghost rw" data-a="mv" aria-label="Verschieben">Verschieben</button><button type="button" class="sm ghost rw" data-a="rm" aria-label="Entfernen">✕</button></td></tr>`)(o.row)).join('')}</tbody></table>
+  <td class="num eur">${esc(eur(unit(e)*e.q))}</td><td class="num">${e.id||e.pr||e.z?'':'<button type="button" class="sm rw" data-a="map">Zuordnen</button>'}${isDeck(curLoc)&&(e.id)?`<button type="button" class="sm ghost rw sdb${e.sd?' on':''}" data-a="sd" title="${e.sd?'Zurück ins Main/Extra Deck':'Ins Side Deck'}">${e.sd?'↩ Main':'Side'}</button>`:''}<button type="button" class="sm ghost rw" data-a="mv" aria-label="Verschieben">Verschieben</button><button type="button" class="sm ghost rw" data-a="rm" aria-label="Entfernen">✕</button></td></tr>`)(o.row)).join('')}</tbody></table>
   <p class="mut" style="font-size:14px">Wähle pro Zeile die Version (Set-Code und Rarität), dann gilt der Cardmarket-Preistrend genau dieses Drucks. Ohne Auswahl zählt die günstigste Version. „≈“ heißt: Cardmarket führt mehrere Raritäten im selben Set, die Zuordnung ist geschätzt. Ein eigener Preis im Preisfeld hat immer Vorrang.</p>`:'<p class="mut">Noch keine Karten. Füge oben einzelne Karten hinzu oder füge eine ganze Liste ein.</p>';
   if(!canWrite)for(const i of t.querySelectorAll('input,select'))i.disabled=true;
   delete t.dataset.dirty;
@@ -409,6 +411,7 @@ document.addEventListener('click',e=>{
   const go=e.target.closest('[data-go]');if(go){location.hash=go.dataset.go;return}
   const fd=e.target.closest('[data-find]');if(fd){sQ=fd.dataset.find;location.hash='suche';return}
   const b=e.target.closest('#ltab button[data-a]');if(!b)return;const i=+b.closest('tr').dataset.i;
+  if(b.dataset.a==='sd'){editCards(curLoc,cs=>{const x=cs[i];if(!x)return;const n={...x};if(n.sd)delete n.sd;else n.sd=1;const ex=cs.find((y,j)=>j!==i&&sameV(y,n));if(ex){ex.q=(+ex.q||0)+(+x.q||0);cs.splice(i,1)}else cs[i]=n});drawLoc(true);return}
   if(b.dataset.a==='rm')editCards(curLoc,cs=>cs.splice(i,1)),drawLoc(true);else if(b.dataset.a==='map')mapDlg(curLoc,i);else moveDlg(curLoc,i);
 });
 function moveDlg(from,i){
@@ -450,18 +453,18 @@ function importDlg(id){
   $('#chk').onclick=()=>{const r=parseList($('#dlgf').t.value);
     $('#prev').innerHTML=`<p><b>${r.ok.reduce((s,o)=>s+o.q,0)}</b> Karten erkannt (${r.ok.length} verschiedene), Wert ${esc(eur(r.ok.reduce((s,o)=>s+o.q*(o.r&&o.r[4]!=null?o.r[4]:mkt(o.c.id)),0)))}.</p>${r.bad.length?`<p style="color:var(--bad)">Nicht erkannt: ${r.bad.map(b=>esc(b.q+'× '+b.n)).join(', ')}</p><label class="row"><input type="checkbox" name="bad" style="width:auto;min-height:auto"> Trotzdem als eigene Einträge übernehmen</label>`:''}`};
 }
-function deckParts(id){const main=[],extra=[];let skip=0;
-  for(const e of locCards(id)){if(!e.id){skip+=+e.q||0;continue}const g=grpOf(e),n=Math.max(0,+e.q||0);if(g==='o'){skip+=n;continue}
+function deckParts(id){const main=[],extra=[],side=[];let skip=0;
+  for(const e of locCards(id)){if(!e.id){skip+=+e.q||0;continue}const g=grpOf(e),n=Math.max(0,+e.q||0);if(g==='D'){for(let i=0;i<n;i++)side.push(+e.id);continue}if(!/^[mSTfsxl]$/.test(g)){skip+=n;continue}
     for(let i=0;i<n;i++)(/^[fsxl]$/.test(g)?extra:main).push(+e.id)}
-  const ord=x=>GRPS.findIndex(g=>g[2]===grpOf({id:x}));main.sort((a,b)=>ord(a)-ord(b));extra.sort((a,b)=>ord(a)-ord(b));return {main,extra,skip}}
+  const ord=x=>GRPS.findIndex(g=>g[2]===grpOf({id:x}));main.sort((a,b)=>ord(a)-ord(b));extra.sort((a,b)=>ord(a)-ord(b));return {main,extra,side,skip}}
 const ydkeOf=a=>{const u=new Uint8Array(a.length*4);const v=new DataView(u.buffer);a.forEach((x,i)=>v.setUint32(i*4,x,true));let s='';for(const c of u)s+=String.fromCharCode(c);return btoa(s)};
-function exportLoc(id){const l=LOCS.get(id),{main,extra,skip}=deckParts(id);
+function exportLoc(id){const l=LOCS.get(id),{main,extra,side,skip}=deckParts(id);
   const txt=l.name+'\n'+locCards(id).map(e=>`${e.q} ${cname(e)}${e.s?' ('+e.s+' '+(e.ra||'')+')':''}`).join('\n');
-  const ydk=`#created by YGO-Collection\n#main\n${main.join('\n')}${main.length?'\n':''}#extra\n${extra.join('\n')}${extra.length?'\n':''}!side\n`;
-  const ydke=`ydke://${ydkeOf(main)}!${ydkeOf(extra)}!!`;
+  const ydk=`#created by YGO-Collection\n#main\n${main.join('\n')}${main.length?'\n':''}#extra\n${extra.join('\n')}${extra.length?'\n':''}!side\n${side.join('\n')}${side.length?'\n':''}`;
+  const ydke=`ydke://${ydkeOf(main)}!${ydkeOf(extra)}!${ydkeOf(side)}!`;
   const copy=(t,m)=>navigator.clipboard.writeText(t).then(()=>toast(m),()=>{$('#exo').value=t;$('#exo').classList.remove('hide');$('#exo').select()});
   openDlg(`<h2>Deck exportieren</h2>
-  <p style="margin:0"><b>${main.length}</b> Karten im Main Deck, <b>${extra.length}</b> im Extra Deck.${skip?` ${skip} eigene oder unbekannte Einträge werden ausgelassen.`:''}${main.length&&(main.length<40||main.length>60)?' <span style="color:var(--bad)">Hinweis: Ein Main Deck braucht 40 bis 60 Karten.</span>':''}${extra.length>15?' <span style="color:var(--bad)">Hinweis: Das Extra Deck hat mehr als 15 Karten.</span>':''}</p>
+  <p style="margin:0"><b>${main.length}</b> Karten im Main Deck, <b>${extra.length}</b> im Extra Deck${side.length?`, <b>${side.length}</b> im Side Deck`:''}.${skip?` ${skip} eigene oder unbekannte Einträge werden ausgelassen.`:''}${main.length&&(main.length<40||main.length>60)?' <span style="color:var(--bad)">Hinweis: Ein Main Deck braucht 40 bis 60 Karten.</span>':''}${extra.length>15?' <span style="color:var(--bad)">Hinweis: Das Extra Deck hat mehr als 15 Karten.</span>':''}</p>
   <div class="exp"><button type="button" id="xpdf"><b>Preisübersicht als PDF</b><span>Alle Karten mit Set, Rarität, Sprache, Zustand, Einzel- und Gesamtpreis. Zum Drucken oder Weitergeben.</span></button>
   <button type="button" id="xxls"><b>Preisübersicht als Excel</b><span>Dieselben Infos als .xlsx-Tabelle mit Filter, Set-Namen und Passcodes zum Weiterrechnen.</span></button>
   <button type="button" id="xydk"><b>.ydk-Datei herunterladen</b><span>Für YGO Omega, Duelingbook und EDOPro. Dort im Deck-Editor „Import“ bzw. „Upload“ wählen.</span></button>
@@ -639,8 +642,8 @@ render();
 if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 /* Preisübersicht eines Decks/Ortes als PDF (jsPDF, lazy geladen) und Excel (eigener kleiner XLSX-Schreiber) */
 (function(){
-const GN={m:'Monster',S:'Zauber',T:'Fallen',f:'Fusion',s:'Synchro',x:'XYZ',l:'Link',o:'Sonstiges'};
-const SEC={main:'Main Deck',extra:'Extra Deck',rest:'Sonstiges'};
+const GN={m:'Monster',S:'Zauber',T:'Fallen',f:'Fusion',s:'Synchro',x:'XYZ',l:'Link',D:'Side Deck',P:'Produkte',Z:'Zubehör',o:'Sonstiges'};
+const SEC={main:'Main Deck',extra:'Extra Deck',side:'Side Deck',rest:'Produkte & Zubehör',rest2:'Sonstiges'};
 const r2=v=>Math.round((v||0)*100)/100;
 const fname=s=>(String(s).replace(/[\\/:*?"<>|]+/g,'_').trim()||'deck');
 
@@ -724,7 +727,7 @@ async function toPdf(D){
   const body=[];let sec='',grp='';
   for(const x of D.rows){
     if(x.sec!==sec){sec=x.sec;grp='';const s=D.bySec[sec];body.push([{content:pt(`${sec}  (${s.q} Karten · ${eur(s.v)})`),colSpan:10,styles:{halign:'left',fontStyle:'bold',fontSize:10.5,fillColor:[236,230,246],textColor:[40,20,80]}}])}
-    if(x.grp!==grp&&x.sec!=='Sonstiges'){grp=x.grp;const g=D.rows.filter(r=>r.sec===sec&&r.grp===grp);body.push([{content:pt(`${grp.toUpperCase()}  (${g.reduce((a,r)=>a+r.q,0)})`),colSpan:10,styles:{halign:'left',fontStyle:'bold',fontSize:8,textColor:[110,110,110]}}])}
+    if(x.grp!==grp&&!['Sonstiges','Side Deck'].includes(x.sec)){grp=x.grp;const g=D.rows.filter(r=>r.sec===sec&&r.grp===grp);body.push([{content:pt(`${grp.toUpperCase()}  (${g.reduce((a,r)=>a+r.q,0)})`),colSpan:10,styles:{halign:'left',fontStyle:'bold',fontSize:8,textColor:[110,110,110]}}])}
     body.push([x.q,pt(x.en)+(x.de?'\n'+pt(x.de):''),pt(x.code||(x.ver==='günstigste'?'günstigste':'')),pt(x.rar),pt(x.lang),{content:x.condK,_c:x.condK},x.base?eu(x.base):'',x.adj==null?'eigener':(x.adj?(x.adj>0?'+':'')+x.adj+' %':''),eu(x.u),eu(x.sum)]);
   }
   doc.autoTable({startY:40,head:[['Anz.','Karte','Set-Code','Rarität','Sprache','Zustand','CM €/Stk','Abschlag','€/Stk','Summe']],body,
