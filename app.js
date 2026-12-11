@@ -181,6 +181,7 @@ function locDialog(id){
 let LC={};try{LC=JSON.parse(localStorage.getItem('ygo-lc')||'{}')}catch(e){}
 const locCol=(id,l)=>{l=l||LOCS.get(id)||{};return l.color||LC[id]||`var(--k-${l.kind in KINDS?l.kind:'other'})`};
 let ART={};
+const thumbUrl=id=>`https://images.ygoprodeck.com/images/cards_small/${+id}.jpg`;
 const artUrl=id=>`https://images.ygoprodeck.com/images/cards_cropped/${+id}.jpg`;
 function setArt(id){let el=$('#artbg');const a=id&&ART[id];
   if(!a||!a.ids?.length){el?.remove();return}
@@ -376,7 +377,7 @@ function exportLoc(id){const l=LOCS.get(id),{main,extra,skip}=deckParts(id);
   $('#xydk').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([ydk],{type:'text/plain'}));a.download=(l.name.replace(/[\\/:*?"<>|]+/g,'_').trim()||'deck')+'.ydk';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);toast('.ydk-Datei gespeichert')};
   $('#xydke').onclick=()=>copy(ydke,'YDKe-Code kopiert');$('#xtxt').onclick=()=>copy(txt,'Liste kopiert')}
 function autocomplete(inp,ul,pick){
-  let res=[],sel=0;const show=()=>{ul.classList.toggle('hide',!res.length);ul.innerHTML=res.map((c,i)=>`<li data-i="${i}" class="${i===sel?'on':''}"><i class="fr fr-${esc(c.f)}"></i><span>${esc(c.en)}${c.de?`<small class="mut" style="display:block;font-size:13px">${esc(c.de)}</small>`:''}</span><span class="num eur">${esc(eur(mkt(c.id)))}</span></li>`).join('')};
+  let res=[],sel=0;const show=()=>{ul.classList.toggle('hide',!res.length);ul.innerHTML=res.map((c,i)=>`<li data-i="${i}" class="${i===sel?'on':''}"><img class="thumb" src="${thumbUrl(c.id)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"><i class="fr fr-${esc(c.f)}"></i><span>${esc(c.en)}${c.de?`<small class="mut" style="display:block;font-size:13px">${esc(c.de)}</small>`:''}</span><span class="num eur">${esc(eur(mkt(c.id)))}</span></li>`).join('')};
   inp.oninput=()=>{res=search(inp.value);sel=0;show()};
   inp.onkeydown=e=>{if(e.key==='ArrowDown'){sel=Math.min(sel+1,res.length-1);show();e.preventDefault()}else if(e.key==='ArrowUp'){sel=Math.max(sel-1,0);show();e.preventDefault()}else if(e.key==='Enter'&&res[sel]){e.preventDefault();pick(res[sel]);inp.value='';res=[];show()}else if(e.key==='Escape'){res=[];show()}};
   ul.onmousedown=e=>{const li=e.target.closest('li');if(li){e.preventDefault();pick(res[+li.dataset.i]);inp.value='';res=[];show();inp.focus()}};
@@ -391,8 +392,8 @@ function vSuche(v){
     const SS={q:(a,b)=>b.q-a.q,v:(a,b)=>b.v-a.v,u:(a,b)=>b.v/b.q-a.v/a.q,n:(a,b)=>cname(a.e).localeCompare(cname(b.e),'de')};
     const H=allHoldings().filter(h=>{const c=h.e.id&&card(h.e.id);return (q.length<2||norm(cname(h.e)).includes(q)||(c?.de&&norm(c.de).includes(q)))&&(!mn||h.v/h.q>=mn)}).sort(SS[sS]||SS.q).slice(0,200);
     const not=q.length<2?[]:search(sQ,8).filter(c=>!H.some(h=>h.e.id===c.id));
-    $('#sres').innerHTML=(H.length?`<table class="stack"><thead><tr><th>Karte</th><th class="num">Gesamt</th><th>Liegt in</th><th class="num">Wert</th></tr></thead><tbody>${H.map(h=>`<tr><td>${cellName(h.e)}</td><td class="num">${h.q}</td><td>${h.locs.map(([lid,q])=>`<a href="#ort-${esc(lid)}">${esc(LOCS.get(lid)?.name)}</a> ×${q}`).join(', ')}</td><td class="num eur">${esc(eur(h.v))}</td></tr>`).join('')}</tbody></table>`:'<p class="mut">In der Sammlung nicht gefunden.</p>')+
-    (not.length?`<h3 style="margin:24px 0 8px">Nicht in der Sammlung</h3><table><tbody>${not.map(c=>`<tr><td>${cellName({id:c.id})}</td><td class="num eur">${esc(eur(mkt(c.id)))}</td></tr>`).join('')}</tbody></table>`:'')};
+    $('#sres').innerHTML=(H.length?`<table class="stack"><thead><tr><th>Karte</th><th class="num">Gesamt</th><th>Liegt in</th><th class="num">Wert</th></tr></thead><tbody>${H.map(h=>`<tr><td><span class="cn">${h.e.id?`<img class="thumb" src="${thumbUrl(h.e.id)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">`:''}${cellName(h.e)}</span></td><td class="num">${h.q}</td><td>${h.locs.map(([lid,q])=>`<a href="#ort-${esc(lid)}">${esc(LOCS.get(lid)?.name)}</a> ×${q}`).join(', ')}</td><td class="num eur">${esc(eur(h.v))}</td></tr>`).join('')}</tbody></table>`:'<p class="mut">In der Sammlung nicht gefunden.</p>')+
+    (not.length?`<h3 style="margin:24px 0 8px">Nicht in der Sammlung</h3><table><tbody>${not.map(c=>`<tr><td><span class="cn"><img class="thumb" src="${thumbUrl(c.id)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">${cellName({id:c.id})}</span></td><td class="num eur">${esc(eur(mkt(c.id)))}</td></tr>`).join('')}</tbody></table>`:'')};
   draw();$('#sq').oninput=e=>{sQ=e.target.value;draw()};$('#ss').onchange=e=>{sS=e.target.value;draw()};$('#smin').oninput=e=>{sMin=e.target.value;draw()};$('#sq').focus();
 }
 function vHilfe(v){
