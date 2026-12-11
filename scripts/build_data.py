@@ -50,10 +50,12 @@ for c in en:
 # ---- prints.json: pro Karte [Set-Code, Raritaet, Set-Index, Cardmarket idProduct, Preistrend, exakt?]
 def nm(s): s = html.unescape(s).replace('""', '"'); return re.sub(r'[^a-z0-9]+', ' ', s.lower()).strip()
 cm = collections.defaultdict(lambda: collections.defaultdict(list))
+padd = {}
 emin = {}  # fruehestes Aufnahmedatum je Cardmarket-Expansion
 for p in ps:
     cm[p['idExpansion']][nm(p['name'])].append(p['idProduct'])
     d = (p.get('dateAdded') or '')[:10]
+    padd[p['idProduct']] = d
     if d and d < emin.get(p['idExpansion'], '9999'): emin[p['idExpansion']] = d
 def yr(d): return int(d[:4]) + int(d[5:7]) / 12 if len(d) >= 7 else None
 ys = collections.defaultdict(set)
@@ -94,6 +96,14 @@ for c in en:
         if sn not in sidx: sidx[sn] = len(setnames); setnames.append(sn)
         prods = cm[setmap[sn]].get(nm(c['name']), []) if sn in setmap else []
         lst = sorted(lst, key=lambda s: rk(s['set_rarity']))
+        # Neuauflagen alter Sets im modernen Layout: Cardmarket legt sie Jahre spaeter in derselben Expansion an
+        late = []
+        rel = sdate.get(sn, '')
+        if rel and rel < '2020' and len(prods) > 1 and not re.search(r'participation|promotional|league|movie|tin\b|sneak|promo|prize|special edition', sn, re.I):
+            cut = str(int(rel[:4]) + 3) + rel[4:]
+            late = [p for p in prods if padd.get(p, '') > cut]
+            if late and len(late) < len(prods): prods = [p for p in prods if p not in late]
+            else: late = []
         if len(prods) == 1: assign = [(prods[0], 1 if len(lst) == 1 else 0)] * len(lst)
         elif prods:
             pp = sorted(prods, key=lambda p: price(p) or 0)
@@ -110,6 +120,8 @@ for c in en:
             if key in seen: continue
             seen.add(key)
             rows.append([s['set_code'], s['set_rarity'], sidx[sn], pid, price(pid) if pid else None, ex])
+        for p in sorted(late):
+            rows.append([lst[0]['set_code'], (lst[-1]['set_rarity'] if len({x['set_rarity'] for x in lst}) == 1 else 'Weitere Cardmarket-Version') + ' (Neuauflage)', sidx[sn], p, price(p), 1])
         # Cardmarket fuehrt Versionen, die YGOPRODeck nicht kennt (z. B. Sneak-Peek-Promos): als weitere Version anbieten
         used = {pid for pid, _ in assign}
         for p in sorted(prods):
