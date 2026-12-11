@@ -101,9 +101,11 @@ const capDeck=cs=>{for(const e of cs)e.q=Math.min(3,Math.max(1,+e.q||1));return 
 function editCards(id,fn){const c=structuredClone(locCards(id));fn(c);if(isDeck(id))capDeck(c);pend.set(id,c);queueSave(id);updHeader();}
 
 /* ---------- header + chart ---------- */
+function fitBig(){const el=$('#tot');if(!el)return;el.style.fontSize='';const w=el.clientWidth,sw=el.scrollWidth;if(w&&sw>w){const fs=parseFloat(getComputedStyle(el).fontSize);el.style.fontSize=Math.max(22,Math.floor(fs*w/sw*0.98))+'px'}}
+addEventListener('resize',()=>fitBig());document.fonts?.ready.then(()=>fitBig());
 function updHeader(){
   if(!CARDS.size||!locsReady)return;
-  const t=totals();$('#tot').textContent=eur(t.v);
+  const t=totals();$('#tot').textContent=eur(t.v);fitBig();
   const prev=HIST.filter(h=>h.d<today()).slice(-1)[0];
   let s=`<b>${t.n.toLocaleString('de-DE')}</b> Karten in <b>${LOCS.size}</b> Orten`;
   if(prev){const d=t.v-prev.total;s+=` · <span class="${d>=0?'up':'dn'}">${d>=0?'+':''}${esc(eur(d))}</span> seit ${esc(fmtD(prev.d))}`}
@@ -516,7 +518,7 @@ const KDEF={deck:'#d9773a',binder:'#1f9e8a',box:'#b5407e',other:'#8a8a8a'};
 const kdef=k=>KDEF[k]||CUSTOMK.find(c=>c.k===k)?.c||'#8a8a8a';
 const PAL=['#e5484d','#f76b15','#d9773a','#f5c518','#a3c13a','#30a46c','#1f9e8a','#12a5c4','#3e8ef7','#6e56cf','#8e4ec6','#b5407e','#e93d82','#8d6e52','#8a8a8a','#3a3f4b'];
 let UI={};try{UI=JSON.parse(localStorage.getItem('ygo-ui')||'{}')}catch(e){}
-function applyUI(){const r=document.documentElement;r.dataset.skin=UI.skin||'violett';if(UI.mode)r.dataset.theme=UI.mode;else delete r.dataset.theme;
+function applyUI(){setTimeout(fitBig,50);document.fonts?.ready.then(()=>fitBig());const r=document.documentElement;r.dataset.skin=UI.skin||'violett';if(UI.mode)r.dataset.theme=UI.mode;else delete r.dataset.theme;
   for(const k in KINDS)r.style.setProperty('--k-'+k,(UI.kc||{})[k]||kdef(k));
   document.querySelector('meta[name=theme-color]')?.setAttribute('content',getComputedStyle(r).getPropertyValue('--band').trim()||'#241a30')}
 function saveUI(){localStorage.setItem('ygo-ui',JSON.stringify(UI));applyUI();if(typeof drawChart==='function')drawChart()}
