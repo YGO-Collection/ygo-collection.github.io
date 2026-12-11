@@ -5,7 +5,7 @@ sehen wo welche Karte liegt, und den Wert der Sammlung mit Cardmarket-Preisen pr
 Läuft im Browser auf PC und Handy und lässt sich als App installieren (PWA).
 
 - **Hosting:** GitHub Pages (kostenlos)
-- **Daten und Login:** Supabase (kostenloser Plan), Anmeldung per E-Mail-Link oder Code
+- **Daten und Login:** Supabase (kostenloser Plan), Anmeldung mit E-Mail und Passwort (es werden keine Mails verschickt)
 - **Preise:** Eine GitHub Action baut jeden Morgen `data/cards.json` (YGOPRODeck) und `data/prints.json`
   (Cardmarket-Preisliste pro Druck) neu und veröffentlicht die App.
 
@@ -17,15 +17,15 @@ Läuft im Browser auf PC und Handy und lässt sich als App installieren (PWA).
 3. **Zugangsdaten eintragen:** unter „Project Settings → API“ die *Project URL* und den *anon public* Schlüssel
    in `config.js` eintragen. Der anon-Schlüssel ist öffentlich gedacht; geschützt werden die Daten durch die Regeln im Schema.
    Den *service_role*-Schlüssel niemals hier eintragen.
-4. **Anmelde-Adresse erlauben:** unter „Authentication → URL Configuration“ als *Site URL* die Adresse der App
-   eintragen (z. B. `https://wladi92-ctrl.github.io/YGO-Collection/`) und dieselbe Adresse unter *Redirect URLs*.
+4. **E-Mail-Bestätigung ausschalten:** unter „Authentication → Sign In / Providers → Email“ den Schalter
+   *Confirm email* ausschalten. Neue Konten können nur mit freigeschalteten Adressen erstellt werden (`supabase/nur-mitglieder.sql`).
 5. **GitHub Pages einschalten:** Repo auf öffentlich stellen (Settings → General → Danger Zone → Change visibility),
    dann Settings → Pages → Source: „GitHub Actions“. Danach unter Actions den Workflow „Daten bauen und veröffentlichen“ starten.
 
 ## Mitglieder
 
 Der Besitzer schaltet andere in der App unter „Mitglieder“ frei (Bearbeiter oder Leser).
-Wer nicht freigeschaltet ist, kann sich zwar anmelden, sieht aber keine Daten.
+Wer nicht freigeschaltet ist, kann kein Konto erstellen. Ein vergessenes Passwort setzt der Besitzer in Supabase unter Authentication → Users zurück.
 
 ## Hinweise zu Preisen
 

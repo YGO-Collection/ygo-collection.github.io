@@ -308,7 +308,7 @@ function vHilfe(v){
   <p><b>Karten eintragen:</b> einzeln über die Suche (deutsche und englische Namen) oder per „Liste einfügen“ (eine Karte pro Zeile oder .ydk-Inhalt).</p>
   <p><b>Versionen und Preise:</b> Pro Zeile wählst du Set-Code und Rarität. Der Preis ist dann der Cardmarket-Preistrend genau dieses Drucks (aus Cardmarkets täglicher Preisliste). Ohne Auswahl gilt die günstigste Version der Karte (über YGOPRODeck). Cardmarket unterscheidet nicht zwischen 1. Auflage und Unlimitiert, und wo ein Set eine Karte in mehreren Raritäten hat, ist die Zuordnung geschätzt (mit „≈“ markiert). Ein eigener Preis hat immer Vorrang. Der Wert wird automatisch aus Liste × Preis berechnet, ohne Inventur.</p>
   <p><b>Wertverlauf:</b> Einmal pro Tag, an dem jemand die Seite öffnet, wird der Gesamtwert gespeichert und oben als Kurve gezeigt.</p>
-  <p><b>Mitglieder:</b> Wer die App nutzen soll, wird vom Besitzer unter „Mitglieder“ mit seiner E-Mail-Adresse freigeschaltet, als <i>Bearbeiter</i> oder <i>Leser</i>. Angemeldet wird per Link, der per E-Mail kommt.</p>
+  <p><b>Mitglieder:</b> Wer die App nutzen soll, wird vom Besitzer unter „Mitglieder“ mit seiner E-Mail-Adresse freigeschaltet, als <i>Bearbeiter</i> oder <i>Leser</i>. Beim ersten Besuch erstellt jede Person mit dieser Adresse ein Konto mit eigenem Passwort.</p>
   <p><b>Als App installieren:</b> Am Handy im Browser-Menü „Zum Startbildschirm hinzufügen“ wählen, am PC im Chrome/Edge-Adressfeld auf das Installieren-Symbol klicken.</p>
   <p class="mut">Kartendaten: YGOPRODeck, Stand ${esc(fmtD(cardsV))}. Cardmarket-Preisliste: Stand ${esc(fmtD(printsV))}, wird jeden Morgen automatisch aktualisiert.</p></div>`;
 }
@@ -320,8 +320,8 @@ for(const k in KINDS)document.documentElement.style.setProperty('--k-'+k,{deck:'
 addEventListener('hashchange',()=>{curLoc=null;render();scrollTo(0,0)});
 render();loadCards();
 function setRole(r){ROLE=r;canWrite=r==='owner'||r==='editor';document.body.classList.toggle('ro',!canWrite);
-  $('#navm').classList.toggle('hide',r!=='owner');$('#who').innerHTML=SESSION?`<span>${esc(SESSION.user.email)} · ${esc({owner:'Besitzer',editor:'Bearbeiter',viewer:'Leser'}[r]||'kein Zugriff')}</span><button id="out">Abmelden</button>`:'';
-  if(SESSION)$('#out').onclick=async()=>{await sb.auth.signOut();location.reload()}}
+  $('#navm').classList.toggle('hide',r!=='owner');$('#who').innerHTML=SESSION?`<span>${esc(SESSION.user.email)} · ${esc({owner:'Besitzer',editor:'Bearbeiter',viewer:'Leser'}[r]||'kein Zugriff')}</span><button id="pwc">Passwort ändern</button><button id="out">Abmelden</button>`:'';
+  if(SESSION)$('#pwc').onclick=pwDlg;if(SESSION)$('#out').onclick=async()=>{await sb.auth.signOut();location.reload()}}
 async function loadHist(){const {data}=await sb.from('hist').select('*').order('d');if(data){HIST=data.map(x=>({...x,total:+x.total}));histReady=true;updHeader()}}
 async function loadMembers(){const {data}=await sb.from('members').select('*').order('email');MEMBERS=data||[]}
 async function start(){
@@ -338,20 +338,25 @@ async function start(){
 }
 function vSetup(v){v.innerHTML='<div class="note">Die App ist noch nicht mit einer Datenbank verbunden. Trage in <code>config.js</code> die Supabase-URL und den anon-Schlüssel ein (siehe README).</div>'}
 function vLogin(v){
-  v.innerHTML=`<form class="login" id="lf"><h2>Anmelden</h2><p class="mut" style="margin:0">Gib deine E-Mail-Adresse ein. Du bekommst einen Anmelde-Link und einen Code per E-Mail.</p>
-  <input type="email" id="lmail" required placeholder="name@beispiel.de" autocomplete="email"><button class="pri">Link senden</button>
-  <div id="lcode" class="hide" style="display:grid;gap:12px"><p style="margin:0">E-Mail ist unterwegs. Klicke auf den Link oder gib den Code aus der E-Mail hier ein:</p><input id="lotp" inputmode="numeric" autocomplete="one-time-code" placeholder="Code"><button type="button" id="lok">Mit Code anmelden</button></div></form>`;
-  $('#lf').onsubmit=async e=>{e.preventDefault();const email=$('#lmail').value.trim().toLowerCase();
-    const {error}=await sb.auth.signInWithOtp({email,options:{emailRedirectTo:location.origin+location.pathname}});
-    if(error){toast('Fehler: '+error.message);return}$('#lcode').classList.remove('hide');$('#lotp').focus()};
-  $('#lok').onclick=async()=>{const {error}=await sb.auth.verifyOtp({email:$('#lmail').value.trim().toLowerCase(),token:$('#lotp').value.trim(),type:'email'});if(error)toast('Code ungültig: '+error.message)};
+  v.innerHTML=`<form class="login" id="lf"><h2>Anmelden</h2><p class="mut" style="margin:0">Mit deiner E-Mail-Adresse und deinem Passwort. Beim ersten Mal wählst du „Konto erstellen“; das klappt nur mit einer Adresse, die der Besitzer freigeschaltet hat.</p>
+  <input type="email" id="lmail" required placeholder="name@beispiel.de" autocomplete="username">
+  <input type="password" id="lpw" required minlength="8" placeholder="Passwort (mind. 8 Zeichen)" autocomplete="current-password">
+  <button class="pri">Anmelden</button><button type="button" id="lnew">Konto erstellen</button><p class="mut" id="lmsg" style="margin:0"></p></form>`;
+  const cred=()=>({email:$('#lmail').value.trim().toLowerCase(),password:$('#lpw').value});
+  $('#lf').onsubmit=async e=>{e.preventDefault();const {error}=await sb.auth.signInWithPassword(cred());
+    if(error)$('#lmsg').textContent=/invalid/i.test(error.message)?'E-Mail oder Passwort falsch.':'Fehler: '+error.message};
+  $('#lnew').onclick=async()=>{if(!$('#lf').reportValidity())return;const {data,error}=await sb.auth.signUp(cred());
+    if(error)$('#lmsg').textContent=/registered|exists/i.test(error.message)?'Für diese Adresse gibt es schon ein Konto. Bitte anmelden.':'Fehler: '+error.message;
+    else if(!data.session)$('#lmsg').textContent='Konto angelegt, aber Supabase verlangt noch eine E-Mail-Bestätigung. Der Besitzer muss „Confirm email“ ausschalten.'};
 }
+function pwDlg(){openDlg(`<h2>Passwort ändern</h2><input type="password" name="pw" required minlength="8" placeholder="Neues Passwort (mind. 8 Zeichen)" autocomplete="new-password"><div class="row"><span class="sp"></span><button value="x" formnovalidate>Abbrechen</button><button class="pri" value="ok">Speichern</button></div>`,
+  async f=>{const {error}=await sb.auth.updateUser({password:f.pw.value});toast(error?'Fehler: '+error.message:'Passwort geändert')})}
 function vNoAccess(v){v.innerHTML=`<div class="note">Du bist als <b>${esc(SESSION.user.email)}</b> angemeldet, aber noch nicht freigeschaltet. Bitte den Besitzer der Sammlung, dich unter „Mitglieder“ hinzuzufügen, und lade die Seite dann neu.</div>`}
 async function vMembers(v){
   if(ROLE!=='owner'){v.innerHTML='<p class="mut">Nur der Besitzer verwaltet Mitglieder.</p>';return}
   await loadMembers();
   const RL={owner:'Besitzer',editor:'Bearbeiter',viewer:'Leser'};
-  v.innerHTML=`<h2>Mitglieder</h2><p class="mut">Freigeschaltete Personen melden sich mit genau dieser E-Mail-Adresse an. Bearbeiter dürfen Decks und Karten ändern, Leser nur ansehen.</p>
+  v.innerHTML=`<h2>Mitglieder</h2><p class="mut">Freigeschaltete Personen erstellen beim ersten Besuch mit genau dieser E-Mail-Adresse ein Konto und wählen ein eigenes Passwort. Bearbeiter dürfen Decks und Karten ändern, Leser nur ansehen.</p>
   <form class="row" id="mf" style="margin:16px 0"><input type="email" id="mmail" required placeholder="E-Mail-Adresse" style="flex:2 1 220px"><select id="mrole" style="flex:1 1 140px"><option value="editor">Bearbeiter</option><option value="viewer">Leser</option></select><button class="pri">Hinzufügen</button></form>
   <table class="stack"><thead><tr><th>E-Mail</th><th>Rolle</th><th></th></tr></thead><tbody>${MEMBERS.map(m=>`<tr data-m="${esc(m.email)}"><td>${esc(m.email)}</td><td>${m.role==='owner'?'Besitzer':`<select data-mr><option value="editor"${m.role==='editor'?' selected':''}>Bearbeiter</option><option value="viewer"${m.role==='viewer'?' selected':''}>Leser</option></select>`}</td><td class="num">${m.role==='owner'?'':'<button class="sm ghost" data-mx>Entfernen</button>'}</td></tr>`).join('')}</tbody></table>`;
   $('#mf').onsubmit=async e=>{e.preventDefault();const {error}=await sb.from('members').upsert({email:$('#mmail').value.trim().toLowerCase(),role:$('#mrole').value});if(error)toast('Fehler: '+error.message);else{toast('Hinzugefügt');vMembers(v)}};
