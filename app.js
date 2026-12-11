@@ -39,9 +39,14 @@ const prow=e=>e.s?prints(e.id).find(r=>r[0]===e.s&&r[1]===e.ra):null;
 const plabel=e=>e.s?e.s+' · '+(e.ra||''):'';
 const card=id=>CARDS.get(+id)||CARDS.get(+ALT[id]);
 const mkt=id=>{const v=PRICES[id];return v!=null?v:(card(id)?.p||0)};
-const unit=e=>{if(e.p!=null&&e.p!=='')return +e.p;if(!e.id)return 0;
-  if(e.pid&&PRICES['p'+e.pid]!=null)return PRICES['p'+e.pid];const r=prow(e);if(r&&r[4]!=null)return r[4];return mkt(e.id)};
-const sameV=(a,b)=>a.id===b.id&&(a.n||'')===(b.n||'')&&(a.s||'')===(b.s||'')&&(a.ra||'')===(b.ra||'')&&(a.r||'')===(b.r||'')&&a.p==b.p;
+const CONDS=[['NM','Near Mint'],['EX','Excellent'],['GD','Good'],['LP','Light Played'],['PL','Played'],['PO','Poor']];
+const LANGS=[['EN','Englisch'],['DE','Deutsch'],['FR','Französisch'],['IT','Italienisch'],['ES','Spanisch'],['PT','Portugiesisch'],['JP','Japanisch'],['KR','Koreanisch']];
+const ADJ0={c:{NM:0,EX:-10,GD:-25,LP:-40,PL:-55,PO:-75},l:{EN:0,DE:0,FR:0,IT:0,ES:0,PT:0,JP:0,KR:0}};
+let ADJ=JSON.parse(localStorage.getItem('ygo-adj')||'null')||ADJ0;
+const adjF=e=>(1+((e.c&&ADJ.c?.[e.c])||0)/100)*(1+((e.lg&&ADJ.l?.[e.lg])||0)/100);
+const baseUnit=e=>{if(!e.id)return 0;if(e.pid&&PRICES['p'+e.pid]!=null)return PRICES['p'+e.pid];const r=prow(e);if(r&&r[4]!=null)return r[4];return mkt(e.id)};
+const unit=e=>{if(e.p!=null&&e.p!=='')return +e.p;return Math.max(0,baseUnit(e)*adjF(e))};
+const sameV=(a,b)=>a.id===b.id&&(a.n||'')===(b.n||'')&&(a.s||'')===(b.s||'')&&(a.ra||'')===(b.ra||'')&&(a.r||'')===(b.r||'')&&(a.c||'')===(b.c||'')&&(a.lg||'')===(b.lg||'')&&a.p==b.p;
 const cname=e=>e.id?(card(e.id)?.en||('#'+e.id)):(e.n||'?');
 function search(q,n=12){
   q=norm(q);if(q.length<2)return[];const out=[];
@@ -152,13 +157,15 @@ function vUebersicht(v){
   <h2 style="margin-top:28px">Wertvollste Decks &amp; Orte</h2><table><tbody>${tl.map(([id,val])=>`<tr class="click" data-go="ort-${esc(id)}"><td><span class="cn"><i class="fr" style="background:${esc(locCol(id))}"></i>${esc(LOCS.get(id).name)}</span></td><td class="num eur">${esc(eur(val))}</td></tr>`).join('')||'<tr><td class="mut">Noch leer</td></tr>'}</tbody></table></section>
   <section><h2>Wertvollste Karten</h2><table class="stack"><thead><tr><th>Karte</th><th class="num">Anz.</th><th class="num">Stück</th><th class="num">Summe</th></tr></thead><tbody>${top.map(h=>`<tr class="click" data-find="${esc(cname(h.e))}"><td>${cellName(h.e)}</td><td class="num">${h.q}</td><td class="num">${esc(eur(unit(h.e)))}</td><td class="num eur">${esc(eur(h.v))}</td></tr>`).join('')||'<tr><td class="mut">Noch leer</td></tr>'}</tbody></table></section></div>`;
 }
+function lcSel(e){const o=(L,v,ph)=>`<option value="">${ph}</option>`+L.map(([k,n])=>`<option value="${k}"${k===v?' selected':''} title="${esc(n)}">${k}</option>`).join('');
+  return `<div class="lc"><select data-f="lg" aria-label="Sprache" title="Sprache">${o(LANGS,e.lg,'Sprache')}</select><select data-f="c" aria-label="Zustand" title="Zustand">${o(CONDS,e.c,'Zustand')}</select></div>`}
 function verSel(e){const rs=prints(e.id);if(!rs.length)return '<span class="mut">Keine Set-Daten</span>';
   return `<select class="ver" data-f="v" aria-label="Version"><option value="">Günstigste Version · ${esc(eur(mkt(e.id)))}</option>${rs.map((r,i)=>{const pr=r[3]&&PRICES['p'+r[3]]!=null?PRICES['p'+r[3]]:r[4];return `<option value="${i}"${r[0]===e.s&&r[1]===e.ra?' selected':''}>${esc(r[0])} · ${esc(r[1])} · ${esc(SETS[r[2]]||'')} · ${pr!=null?(r[5]?'':'≈ ')+esc(eur(pr)):'kein Preis'}</option>`}).join('')}</select>`}
 function cellName(e){const c=e.id&&card(e.id);return `<span class="cn"><i class="fr fr-${esc(c?.f||'c')}"></i><span>${esc(cname(e))}${c?.de?`<small>${esc(c.de)}</small>`:''}${e.s?`<small>${esc(plabel(e))}</small>`:''}${e.r?`<small>${esc(e.r)}</small>`:''}${!e.id?'<small>Eigener Eintrag, Preis manuell</small>':''}</span></span>`}
 
 let oF={q:'',k:'',s:'name',f:'',c:false};
 function vOrte(v){
-  v.innerHTML=`<div class="row" style="margin-bottom:16px"><h2 style="margin:0">Decks &amp; Orte</h2><span class="sp"></span><label class="btn rw" style="display:inline-flex;align-items:center;cursor:pointer">Excel-Import<input type="file" id="ximp" accept=".xlsx,.csv,.txt,.ydk" multiple style="display:none"></label><button class="rw" id="kinds">Typen</button><button class="pri rw" id="newloc">Neu anlegen</button></div>
+  v.innerHTML=`<div class="row" style="margin-bottom:16px"><h2 style="margin:0">Decks &amp; Orte</h2><span class="sp"></span><label class="btn rw" style="display:inline-flex;align-items:center;cursor:pointer">Excel-Import<input type="file" id="ximp" accept=".xlsx,.csv,.txt,.ydk" multiple style="display:none"></label><button class="rw" id="adjb">Zustand &amp; Sprache</button><button class="rw" id="kinds">Typen</button><button class="pri rw" id="newloc">Neu anlegen</button></div>
   <div class="row" style="margin-bottom:16px"><input id="oq" placeholder="Suchen…" style="flex:2 1 200px" value="${esc(oF.q)}"><select id="ok" style="flex:1 1 140px"><option value="">Alle Typen</option>${Object.entries(KINDS).map(([k,n])=>`<option value="${k}"${oF.k===k?' selected':''}>${n}</option>`).join('')}</select><select id="of" style="flex:1 1 140px">${[['','Alle'],['full','Mit Karten'],['empty','Leer'],['nover','Mit Karten ohne Version']].map(([k,n])=>`<option value="${k}"${oF.f===k?' selected':''}>${n}</option>`).join('')}</select><select id="os" style="flex:1 1 140px">${[['name','Name A–Z'],['name-','Name Z–A'],['val','Wert absteigend'],['val-','Wert aufsteigend'],['cnt','Meiste Karten'],['cnt-','Wenigste Karten'],['upd','Zuletzt geändert'],['kind','Nach Typ']].map(([k,n])=>`<option value="${k}"${oF.s===k?' selected':''}>${n}</option>`).join('')}</select><label class="row" style="gap:6px;flex:0 0 auto;font-size:15px"><input type="checkbox" id="oc" style="width:auto;min-height:auto"${oF.c?' checked':''}> auch Karten durchsuchen</label></div><div class="locs" id="locs"></div>`;
   const draw=()=>{const q=norm(oF.q);
     const hasCard=l=>(l.cards||[]).some(e=>{const c=e.id&&card(e.id);return norm(cname(e)).includes(q)||(c?.de&&norm(c.de).includes(q))});
@@ -170,7 +177,7 @@ function vOrte(v){
     $('#locs').innerHTML=L.map(([id,l])=>`<a class="loc" data-id="${esc(id)}" href="#ort-${esc(id)}" style="--k:${esc(locCol(id,l))}"><h3>${esc(l.name)}</h3><div class="row"><span class="tag">${esc(KINDS[l.kind]||'Sonstiges')}</span><span class="mut">${locCount(id)} Karten</span><span class="sp"></span><b class="eur">${esc(eur(locVal(id)))}</b></div>${l.note?`<div class="mut" style="margin-top:6px">${esc(l.note)}</div>`:''}</a>`).join('')||'<p class="mut">Keine Treffer.</p>';drawPresence()};
   draw();
   $('#oq').oninput=e=>{oF.q=e.target.value;draw()};$('#ok').onchange=e=>{oF.k=e.target.value;draw()};$('#os').onchange=e=>{oF.s=e.target.value;draw()};$('#of').onchange=e=>{oF.f=e.target.value;draw()};$('#oc').onchange=e=>{oF.c=e.target.checked;draw()};
-  $('#newloc').onclick=()=>locDialog();$('#kinds').onclick=kindsDlg;$('#ximp').onchange=e=>{excelImport(e.target.files);e.target.value=''};
+  $('#newloc').onclick=()=>locDialog();$('#kinds').onclick=kindsDlg;$('#adjb').onclick=adjDlg;$('#ximp').onchange=e=>{excelImport(e.target.files);e.target.value=''};
 }
 function locDialog(id){
   const l=id?LOCS.get(id):{name:'',kind:'deck',note:''};
@@ -304,7 +311,7 @@ function drawLoc(force){
   const order=cs.map((e,i)=>[e,i]).filter(([e])=>(!q||norm(cname(e)).includes(q)||(e.id&&card(e.id)?.de&&norm(card(e.id).de).includes(q))||norm(e.s||'').includes(q))&&(!lF.nv||(e.id&&!e.s))).sort(LS[lF.s]||LS.name);
   t.innerHTML=cs.length?`<table class="lt"><thead><tr><th>Anz.</th><th>Karte</th><th>Version (Set · Rarität)</th><th class="num">Preis/Stk</th><th class="num">Summe</th><th></th></tr></thead><tbody>${(lF.g?grouped(order):order.map(x=>({row:x}))).map(o=>o.h?o.h:(([e,i])=>`<tr data-i="${i}">
   <td><input class="q" type="number" ${isDeck(curLoc)?'min="1" max="3"':'min="0"'} inputmode="numeric" value="${esc(e.q)}" data-f="q" aria-label="Anzahl"></td><td><span class="cn">${e.id?`<img class="thumb" src="${thumbUrl(e.id)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">`:''}${cellName(e)}</span></td>
-  <td>${e.id?verSel(e):''}</td>
+  <td>${e.id?verSel(e):''}${lcSel(e)}</td>
   <td class="num"><input class="pr" inputmode="decimal" value="${e.p!=null?esc(String(e.p).replace('.',',')):''}" placeholder="${esc(unit({...e,p:null}).toFixed(2).replace('.',','))}" data-f="p" aria-label="Eigener Preis"></td>
   <td class="num eur">${esc(eur(unit(e)*e.q))}</td><td class="num">${e.id?'':'<button type="button" class="sm rw" data-a="map">Zuordnen</button>'}<button type="button" class="sm ghost rw" data-a="mv" aria-label="Verschieben">Verschieben</button><button type="button" class="sm ghost rw" data-a="rm" aria-label="Entfernen">✕</button></td></tr>`)(o.row)).join('')}</tbody></table>
   <p class="mut" style="font-size:14px">Wähle pro Zeile die Version (Set-Code und Rarität), dann gilt der Cardmarket-Preistrend genau dieses Drucks. Ohne Auswahl zählt die günstigste Version. „≈“ heißt: Cardmarket führt mehrere Raritäten im selben Set, die Zuordnung ist geschätzt. Ein eigener Preis im Preisfeld hat immer Vorrang.</p>`:'<p class="mut">Noch keine Karten. Füge oben einzelne Karten hinzu oder füge eine ganze Liste ein.</p>';
@@ -312,8 +319,8 @@ function drawLoc(force){
   delete t.dataset.dirty;
 }
 document.addEventListener('change',e=>{const el=e.target,tr=el.closest('#ltab tr[data-i]');if(!tr||!el.dataset.f)return;const i=+tr.dataset.i,f=el.dataset.f;
-  editCards(curLoc,cs=>{const c=cs[i];if(!c)return;if(f==='q'){c.q=Math.max(0,parseInt(el.value)||0);if(isDeck(curLoc)){c.q=Math.min(3,Math.max(1,c.q));if(el.value!==''&&+el.value!==c.q)el.value=c.q}}else if(f==='v'){const r=prints(c.id)[+el.value];if(el.value===''||!r){delete c.s;delete c.ra;delete c.pid}else{c.s=r[0];c.ra=r[1];if(r[3])c.pid=r[3];else delete c.pid}}else{const v=parseFloat(el.value.replace(',','.'));if(isNaN(v))delete c.p;else c.p=v}});
-  drawLoc(f==='v');
+  editCards(curLoc,cs=>{const c=cs[i];if(!c)return;if(f==='q'){c.q=Math.max(0,parseInt(el.value)||0);if(isDeck(curLoc)){c.q=Math.min(3,Math.max(1,c.q));if(el.value!==''&&+el.value!==c.q)el.value=c.q}}else if(f==='lg'||f==='c'){if(el.value)c[f]=el.value;else delete c[f]}else if(f==='v'){const r=prints(c.id)[+el.value];if(el.value===''||!r){delete c.s;delete c.ra;delete c.pid}else{c.s=r[0];c.ra=r[1];if(r[3])c.pid=r[3];else delete c.pid}}else{const v=parseFloat(el.value.replace(',','.'));if(isNaN(v))delete c.p;else c.p=v}});
+  drawLoc(f==='v'||f==='lg'||f==='c');
 });
 document.addEventListener('focusout',()=>setTimeout(()=>{const t=$('#ltab');if(t?.dataset.dirty&&!t.contains(document.activeElement))drawLoc(true)},0));
 document.addEventListener('click',e=>{
@@ -405,6 +412,7 @@ function vHilfe(v){
   <p><b>Orte</b> sind deine Decks, dein Staple Binder, die Kiste oder alles andere, wo Karten liegen. Jede Karte steht in genau einem Ort; mit „Verschieben“ wanderst du Karten z. B. vom Binder ins Deck.</p>
   <p><b>Karten eintragen:</b> einzeln über die Suche (deutsche und englische Namen) oder per „Liste einfügen“ (eine Karte pro Zeile oder .ydk-Inhalt).</p>
   <p><b>Versionen und Preise:</b> Pro Zeile wählst du Set-Code und Rarität. Der Preis ist dann der Cardmarket-Preistrend genau dieses Drucks (aus Cardmarkets täglicher Preisliste). Ohne Auswahl gilt die günstigste Version der Karte (über YGOPRODeck). Cardmarket unterscheidet nicht zwischen 1. Auflage und Unlimitiert, und wo ein Set eine Karte in mehreren Raritäten hat, ist die Zuordnung geschätzt (mit „≈“ markiert). Ein eigener Preis hat immer Vorrang. Der Wert wird automatisch aus Liste × Preis berechnet, ohne Inventur.</p>
+  <p><b>Zustand &amp; Sprache:</b> In der Deckliste kannst du pro Zeile Sprache und Zustand wählen. Unter „Decks &amp; Orte → Zustand &amp; Sprache“ legst du fest, wie viel Prozent das vom Cardmarket-Preis abweicht. Cardmarket liefert kostenlos keine Preise pro Sprache/Zustand, deshalb ist das eine Schätzung.</p>
   <p><b>Wertverlauf:</b> Einmal pro Tag, an dem jemand die Seite öffnet, wird der Gesamtwert gespeichert und oben als Kurve gezeigt. In einem Deck zeigt die Kurve nur den Wert dieses Decks (ab dem 11.12.2026 aufgezeichnet).</p>
   <p><b>Mitglieder:</b> Wer die App nutzen soll, wird vom Besitzer unter „Mitglieder“ mit seiner E-Mail-Adresse freigeschaltet, als <i>Bearbeiter</i> oder <i>Leser</i>. Beim ersten Besuch erstellt jede Person mit dieser Adresse ein Konto mit eigenem Passwort.</p>
   <p><b>Als App installieren:</b> Am Handy im Browser-Menü „Zum Startbildschirm hinzufügen“ wählen, am PC im Chrome/Edge-Adressfeld auf das Installieren-Symbol klicken.</p>
@@ -454,8 +462,21 @@ function accDlg(first){openDlg(`<h2>${first?'Wie möchtest du heißen?':'Konto'}
   async f=>{const {data,error}=await sb.auth.updateUser({data:{username:f.un.value.trim()}});if(error){toast('Fehler: '+error.message);return}if(data?.user)SESSION={...SESSION,user:data.user};setRole(ROLE);lastPres='';trackPres();toast('Benutzername gespeichert')});
   if(first)$('#dlgf').querySelector('button[value=x]').addEventListener('click',()=>localStorage.setItem('ygo-unskip','1'));
   if(!first){$('#pwc').onclick=()=>{$('#dlg').close();pwDlg()};$('#out').onclick=async()=>{await sb.auth.signOut();location.reload()}}}
-async function loadSettings(){const {data,error}=await sb.from('settings').select('*');SETTINGS_OK=!error;if(error)return;const k=(data||[]).find(x=>x.key==='kinds');setKinds(k?.value);ART=(data||[]).find(x=>x.key==='art')?.value||{};ALIAS=(data||[]).find(x=>x.key==='alias')?.value||{};FZ=null;const h=route();setArt(h.startsWith('ort-')?h.slice(4):null)}
+async function loadSettings(){const {data,error}=await sb.from('settings').select('*');SETTINGS_OK=!error;if(error)return;const k=(data||[]).find(x=>x.key==='kinds');setKinds(k?.value);ART=(data||[]).find(x=>x.key==='art')?.value||{};ALIAS=(data||[]).find(x=>x.key==='alias')?.value||{};FZ=null;const aj=(data||[]).find(x=>x.key==='adj')?.value;if(aj){ADJ={c:{...ADJ0.c,...aj.c},l:{...ADJ0.l,...aj.l}};localStorage.setItem('ygo-adj',JSON.stringify(ADJ))}const h=route();setArt(h.startsWith('ort-')?h.slice(4):null)}
 async function saveKinds(list){const {error}=await sb.from('settings').upsert({key:'kinds',value:list,upd:Date.now()});if(error){toast('Speichern fehlgeschlagen: '+error.message);return false}setKinds(list);rerender();return true}
+function adjDlg(){
+  const row=(g,[k,n])=>`<tr><td><b>${k}</b> <span class="mut">${esc(n)}</span></td><td class="num"><input class="pr" type="number" step="1" min="-100" max="100" data-g="${g}" data-k="${k}" value="${ADJ[g]?.[k]??0}"${canWrite?'':' disabled'}> %</td></tr>`;
+  openDlg(`<h2>Zustand &amp; Sprache</h2>
+  <p class="mut" style="margin-top:0;font-size:14px">Cardmarket liefert kostenlos nur einen Preis pro Druck. Hier legst du fest, wie viel eine Karte je nach Zustand und Sprache vom Cardmarket-Preis abweicht (z. B. −40 für Light Played). Beides wird multipliziert. Eigene Preise bleiben unverändert. Gilt für alle Mitglieder.</p>
+  ${SETTINGS_OK===false?'<div class="note">Zum Speichern für alle muss einmal die Datei <b>supabase/erweiterung.sql</b> ausgeführt werden. Bis dahin gilt die Einstellung nur auf diesem Gerät.</div>':''}
+  <div class="grid2"><section><h3>Zustand</h3><table><tbody>${CONDS.map(x=>row('c',x)).join('')}</tbody></table></section><section><h3>Sprache</h3><table><tbody>${LANGS.map(x=>row('l',x)).join('')}</tbody></table></section></div>
+  <div class="row"><button type="button" class="ghost" id="adjr">Standardwerte</button><span class="sp"></span><button value="x" formnovalidate>Abbrechen</button><button class="pri" value="ok">Speichern</button></div>`,async f=>{
+    const n={c:{},l:{}};for(const i of f.querySelectorAll('input[data-g]'))n[i.dataset.g][i.dataset.k]=Math.max(-100,Math.min(100,Math.round(+i.value||0)));
+    ADJ=n;localStorage.setItem('ygo-adj',JSON.stringify(n));
+    if(SETTINGS_OK!==false){const {error}=await sb.from('settings').upsert({key:'adj',value:n,upd:Date.now()});if(error)toast('Nur auf diesem Gerät gespeichert: '+error.message)}
+    rerender();updHeader();snapHist()});
+  $('#adjr').onclick=()=>{for(const i of document.querySelectorAll('#dlgf input[data-g]'))i.value=ADJ0[i.dataset.g][i.dataset.k]};
+  {const d=$('#dlg');d.classList.add('wide');d.addEventListener('close',()=>d.classList.remove('wide'),{once:true})}}
 function kindsDlg(){
   const used=k=>[...LOCS.values()].filter(l=>l.kind===k).length;
   const draw=()=>{$('#dlgf').innerHTML=`<h2>Typen</h2>
