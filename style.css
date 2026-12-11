@@ -206,3 +206,4 @@ details summary{cursor:pointer;color:var(--mut);padding:6px 0}
 .pinh li small{display:flex;align-items:center;color:var(--mut);font-size:12px}.pinh li .num{margin-left:auto}
 .pcmp{margin:6px 0 0 44px;display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mut)}.pcmp b{color:var(--ink)}.pcmp .up{color:var(--up,#16a34a);font-weight:600}.pcmp .dn{color:var(--dn,#dc2626);font-weight:600}
 .dcnt b{font-weight:700;color:var(--ink);font-size:.85em;letter-spacing:.04em}.sdb.on{color:var(--acc)}
+.dstk{display:inline-grid;gap:1px;line-height:1.25}.dstk b{display:inline-block;min-width:2.2em}
