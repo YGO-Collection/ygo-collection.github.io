@@ -416,13 +416,15 @@ function exportLoc(id){const l=LOCS.get(id),{main,extra,skip}=deckParts(id);
   const copy=(t,m)=>navigator.clipboard.writeText(t).then(()=>toast(m),()=>{$('#exo').value=t;$('#exo').classList.remove('hide');$('#exo').select()});
   openDlg(`<h2>Deck exportieren</h2>
   <p style="margin:0"><b>${main.length}</b> Karten im Main Deck, <b>${extra.length}</b> im Extra Deck.${skip?` ${skip} eigene oder unbekannte Einträge werden ausgelassen.`:''}${main.length&&(main.length<40||main.length>60)?' <span style="color:var(--bad)">Hinweis: Ein Main Deck braucht 40 bis 60 Karten.</span>':''}${extra.length>15?' <span style="color:var(--bad)">Hinweis: Das Extra Deck hat mehr als 15 Karten.</span>':''}</p>
-  <div class="exp"><button type="button" id="xydk"><b>.ydk-Datei herunterladen</b><span>Für YGO Omega, Duelingbook und EDOPro. Dort im Deck-Editor „Import“ bzw. „Upload“ wählen.</span></button>
+  <div class="exp"><button type="button" id="xpdf"><b>Preisübersicht als PDF</b><span>Alle Karten mit Set, Rarität, Sprache, Zustand, Einzel- und Gesamtpreis. Zum Drucken oder Weitergeben.</span></button>
+  <button type="button" id="xxls"><b>Preisübersicht als Excel</b><span>Dieselben Infos als .xlsx-Tabelle mit Filter, Set-Namen und Passcodes zum Weiterrechnen.</span></button>
+  <button type="button" id="xydk"><b>.ydk-Datei herunterladen</b><span>Für YGO Omega, Duelingbook und EDOPro. Dort im Deck-Editor „Import“ bzw. „Upload“ wählen.</span></button>
   <button type="button" id="xydke"><b>YDKe-Code kopieren</b><span>Für YGO Omega und EDOPro: Code kopieren und im Deck-Editor einfügen.</span></button>
   <button type="button" id="xtxt"><b>Als Text kopieren</b><span>Liste mit Anzahl, Namen und Set-Code, z. B. für Nachrichten.</span></button></div>
   <textarea id="exo" class="hide" readonly></textarea>
   <div class="row"><span class="sp"></span><button value="x" formnovalidate>Schließen</button></div>`,null);
   $('#xydk').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([ydk],{type:'text/plain'}));a.download=(l.name.replace(/[\\/:*?"<>|]+/g,'_').trim()||'deck')+'.ydk';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);toast('.ydk-Datei gespeichert')};
-  $('#xydke').onclick=()=>copy(ydke,'YDKe-Code kopiert');$('#xtxt').onclick=()=>copy(txt,'Liste kopiert')}
+  $('#xydke').onclick=()=>copy(ydke,'YDKe-Code kopiert');$('#xpdf').onclick=()=>priceExport(id,'pdf');$('#xxls').onclick=()=>priceExport(id,'xlsx');$('#xtxt').onclick=()=>copy(txt,'Liste kopiert')}
 function autocomplete(inp,ul,pick){
   let res=[],sel=0;const show=()=>{ul.classList.toggle('hide',!res.length);ul.innerHTML=res.map((c,i)=>`<li data-i="${i}" class="${i===sel?'on':''}"><img class="thumb" src="${thumbUrl(c.id)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"><i class="fr fr-${esc(c.f)}"></i><span>${esc(c.en)}${c.de?`<small class="mut" style="display:block;font-size:13px">${esc(c.de)}</small>`:''}</span><span class="num eur">${esc(eur(mkt(c.id)))}</span></li>`).join('')};
   inp.oninput=()=>{res=search(inp.value);sel=0;show()};
@@ -579,4 +581,109 @@ if(sb){
 }
 render();
 if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+/* Preisübersicht eines Decks/Ortes als PDF (jsPDF, lazy geladen) und Excel (eigener kleiner XLSX-Schreiber) */
+(function(){
+const GN={m:'Monster',S:'Zauber',T:'Fallen',f:'Fusion',s:'Synchro',x:'XYZ',l:'Link',o:'Sonstiges'};
+const SEC={main:'Main Deck',extra:'Extra Deck',rest:'Sonstiges'};
+const r2=v=>Math.round((v||0)*100)/100;
+const fname=s=>(String(s).replace(/[\\/:*?"<>|]+/g,'_').trim()||'deck');
+
+function reportData(id){
+  const l=LOCS.get(id),cs=locCards(id);
+  const order=cs.map((e,i)=>[e,i]).sort((a,b)=>cname(a[0]).localeCompare(cname(b[0]),'de'));
+  const rows=[];
+  for(const [sk,,g] of GRPS)for(const [e] of order){if(grpOf(e)!==g)continue;
+    const c=e.id&&card(e.id),pr=prow(e),own=e.p!=null&&e.p!=='',base=r2(baseUnit(e)),u=r2(unit(e)),q=+e.q||0;
+    const lang=LANGS.find(x=>x[0]===e.lg),cond=CONDS.find(x=>x[0]===(e.c||'NM'));
+    rows.push({sec:SEC[sk],grp:GN[g],q,en:cname(e),de:c?.de&&c.de!==c.en?c.de:'',code:e.s||'',rar:e.ra||'',set:pr?(SETS[pr[2]]||''):'',
+      ver:e.s?'gewählt':(e.id?'günstigste':''),lang:lang?lang[1]:'',cond:cond?cond[0]+' ('+cond[1]+')':'',condK:cond?cond[0]:'NM',
+      base,adj:own?null:Math.round((adjF(e)-1)*100),own,u,sum:r2(unit(e)*q),pass:e.id||''})}
+  const tot=rows.reduce((a,x)=>a+x.sum,0),n=rows.reduce((a,x)=>a+x.q,0);
+  const bySec={};for(const x of rows){bySec[x.sec]=bySec[x.sec]||{q:0,v:0};bySec[x.sec].q+=x.q;bySec[x.sec].v+=x.sum}
+  return {l,rows,tot:r2(tot),n,bySec,kind:KINDS[l.kind]||'',stand:fmtD(pricesUpd||printsV||cardsV),date:new Date().toLocaleDateString('de-DE')};
+}
+
+/* ---------- Excel ---------- */
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+const crc32=b=>{let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=CRC[(c^b[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0};
+function zip(files){const enc=new TextEncoder(),parts=[],cen=[];let off=0;
+  for(const [name,txt] of files){const nb=enc.encode(name),d=enc.encode(txt),crc=crc32(d);
+    const h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(8,0,true);h.setUint32(14,crc,true);h.setUint32(18,d.length,true);h.setUint32(22,d.length,true);h.setUint16(26,nb.length,true);
+    parts.push(new Uint8Array(h.buffer),nb,d);
+    const c=new DataView(new ArrayBuffer(46));c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint32(16,crc,true);c.setUint32(20,d.length,true);c.setUint32(24,d.length,true);c.setUint16(28,nb.length,true);c.setUint32(42,off,true);
+    cen.push(new Uint8Array(c.buffer),nb);off+=30+nb.length+d.length}
+  const cs=cen.reduce((a,x)=>a+x.length,0),e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cs,true);e.setUint32(16,off,true);
+  return new Blob([...parts,...cen,new Uint8Array(e.buffer)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}
+const xe=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'');
+const colL=i=>{let s='';i++;while(i){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=(i-1-m)/26}return s};
+
+function toXlsx(D){
+  // styles: 0 normal, 1 bold, 2 €, 3 bold €, 4 header, 5 title, 6 section, 7 percent-int, 8 muted
+  const H=['Anzahl','Karte (EN)','Deutscher Name','Bereich','Kategorie','Set-Code','Rarität','Set','Version','Sprache','Zustand','Cardmarket €/Stk','Abschlag %','Eigener Preis','Preis €/Stk','Summe €','Passcode'];
+  const W=[8,34,30,11,11,13,26,34,11,22,18,15,11,12,12,12,11];
+  const rows=[];const cell=(v,s=0)=>({v,s});
+  rows.push([cell('Preisübersicht: '+D.l.name,5)]);
+  rows.push([cell('Typ: '+D.kind+'   ·   Erstellt am '+D.date+'   ·   Preise: Cardmarket, Stand '+D.stand,8)]);
+  rows.push([cell('Karten gesamt',1),cell(D.n,1),cell(''),cell('Gesamtwert',1),cell(D.tot,3)]);
+  for(const [k,v] of Object.entries(D.bySec))rows.push([cell(k),cell(v.q),cell(''),cell('Wert'),cell(r2(v.v),2)]);
+  rows.push([]);const hdr=rows.length+1;
+  rows.push(H.map(h=>cell(h,4)));
+  for(const x of D.rows)rows.push([cell(x.q),cell(x.en),cell(x.de),cell(x.sec),cell(x.grp),cell(x.code),cell(x.rar),cell(x.set),cell(x.ver),cell(x.lang),cell(x.cond),cell(x.base,2),x.adj==null?cell(''):cell(x.adj,7),cell(x.own?'ja':''),cell(x.u,2),cell(x.sum,2),cell(x.pass)]);
+  const last=rows.length;
+  rows.push([cell(D.n,1),cell('Summe',1),...Array(13).fill(cell('')),{f:`SUM(P${hdr+1}:P${last})`,v:D.tot,s:3}]);
+  const sd=rows.map((r,ri)=>`<row r="${ri+1}">${r.map((c,ci)=>{const ref=colL(ci)+(ri+1);if(c.f)return `<c r="${ref}" s="${c.s}"><f>${c.f}</f><v>${c.v}</v></c>`;if(c.v===''||c.v==null)return c.s?`<c r="${ref}" s="${c.s}"/>`:'';
+    return typeof c.v==='number'?`<c r="${ref}" s="${c.s}"><v>${c.v}</v></c>`:`<c r="${ref}" s="${c.s}" t="inlineStr"><is><t xml:space="preserve">${xe(c.v)}</t></is></c>`}).join('')}</row>`).join('');
+  const sheet=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="${hdr}" topLeftCell="A${hdr+1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${W.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${sd}</sheetData><autoFilter ref="A${hdr}:${colL(H.length-1)}${last}"/></worksheet>`;
+  const styles=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="#,##0.00\\ &quot;€&quot;"/><numFmt numFmtId="165" formatCode="+0;-0;0"/></numFmts>
+<fonts count="5"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="16"/><name val="Calibri"/></font><font><sz val="10"/><color rgb="FF666666"/><name val="Calibri"/></font></fonts>
+<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF4B2C83"/></patternFill></fill></fills>
+<borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs>
+<cellXfs count="9"><xf xfId="0"/><xf xfId="0" fontId="1" applyFont="1"/><xf numFmtId="164" applyNumberFormat="1"/><xf numFmtId="164" fontId="1" applyNumberFormat="1" applyFont="1"/><xf fontId="2" fillId="2" applyFont="1" applyFill="1"/><xf fontId="3" applyFont="1"/><xf fontId="1" applyFont="1"/><xf numFmtId="165" applyNumberFormat="1"/><xf fontId="4" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+  const sn=xe(D.l.name.replace(/[\\/?*[\]:]/g,' ').slice(0,31)||'Deck');
+  return zip([
+    ['[Content_Types].xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'],
+    ['_rels/.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+    ['xl/workbook.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${sn}" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">'${sn.replace(/'/g,"''")}'!$A$${hdr}:$${colL(H.length-1)}$${last}</definedName></definedNames></workbook>`],
+    ['xl/_rels/workbook.xml.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
+    ['xl/styles.xml',styles],['xl/worksheets/sheet1.xml',sheet]])}
+
+/* ---------- PDF ---------- */
+let pdfLib=null;
+const loadJs=src=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>no(new Error('Laden fehlgeschlagen: '+src));document.head.append(s)});
+async function getPdf(){if(!pdfLib){await loadJs('vendor/jspdf/jspdf.umd.min.js');await loadJs('vendor/jspdf/jspdf.plugin.autotable.min.js');pdfLib=window.jspdf.jsPDF}return pdfLib}
+// Standard-PDF-Schriften kennen nur Windows-1252
+const W1252=new Set([...'€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ']);
+const pt=s=>[...String(s??'')].map(c=>c.charCodeAt(0)<256||W1252.has(c)?c:(c==='≈'?'~':c==='★'?'*':'?')).join('');
+const eu=v=>pt(eur(v));
+const CC={MT:[23,162,184],NM:[92,184,92],EX:[163,196,60],GD:[232,195,48],LP:[240,160,60],PL:[232,105,47],PO:[217,54,62]};
+async function toPdf(D){
+  const J=await getPdf(),doc=new J({orientation:'landscape',unit:'mm',format:'a4'}),Wd=doc.internal.pageSize.getWidth();
+  doc.setFont('helvetica','bold');doc.setFontSize(18);doc.text(pt('Preisübersicht: '+D.l.name),14,16);
+  doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(100);
+  doc.text(pt(`${D.kind}  ·  Erstellt am ${D.date}  ·  Preise: Cardmarket, Stand ${D.stand}`),14,22.5);
+  doc.setTextColor(0);doc.setFontSize(11);
+  const secTxt=Object.entries(D.bySec).map(([k,v])=>`${k}: ${v.q} Karten, ${eur(v.v)}`).join('   ·   ');
+  doc.setFont('helvetica','bold');doc.text(pt(`${D.n} Karten  ·  Gesamtwert ${eur(D.tot)}`),14,30);
+  doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.text(pt(secTxt),14,35.5);
+  const body=[];let sec='',grp='';
+  for(const x of D.rows){
+    if(x.sec!==sec){sec=x.sec;grp='';const s=D.bySec[sec];body.push([{content:pt(`${sec}  (${s.q} Karten · ${eur(s.v)})`),colSpan:10,styles:{halign:'left',fontStyle:'bold',fontSize:10.5,fillColor:[236,230,246],textColor:[40,20,80]}}])}
+    if(x.grp!==grp&&x.sec!=='Sonstiges'){grp=x.grp;const g=D.rows.filter(r=>r.sec===sec&&r.grp===grp);body.push([{content:pt(`${grp.toUpperCase()}  (${g.reduce((a,r)=>a+r.q,0)})`),colSpan:10,styles:{halign:'left',fontStyle:'bold',fontSize:8,textColor:[110,110,110]}}])}
+    body.push([x.q,pt(x.en)+(x.de?'\n'+pt(x.de):''),pt(x.code||(x.ver==='günstigste'?'günstigste':'')),pt(x.rar),pt(x.lang),{content:x.condK,_c:x.condK},x.base?eu(x.base):'',x.adj==null?'eigener':(x.adj?(x.adj>0?'+':'')+x.adj+' %':''),eu(x.u),eu(x.sum)]);
+  }
+  doc.autoTable({startY:40,head:[['Anz.','Karte','Set-Code','Rarität','Sprache','Zustand','CM €/Stk','Abschlag','€/Stk','Summe']],body,
+    foot:[[{content:String(D.n),styles:{halign:'center'}},{content:'Gesamtwert',colSpan:8},{content:eu(D.tot),styles:{halign:'right'}}]],showFoot:'lastPage',
+    theme:'grid',styles:{font:'helvetica',fontSize:8.5,cellPadding:1.6,lineColor:[220,220,225],lineWidth:.1,valign:'middle'},
+    headStyles:{fillColor:[75,44,131],textColor:255,fontStyle:'bold'},footStyles:{fillColor:[75,44,131],textColor:255,fontStyle:'bold'},
+    columnStyles:{0:{halign:'center',cellWidth:11},1:{cellWidth:72},2:{cellWidth:24},3:{cellWidth:38},4:{cellWidth:30},5:{halign:'center',cellWidth:16},6:{halign:'right',cellWidth:19},7:{halign:'right',cellWidth:18},8:{halign:'right',cellWidth:19},9:{halign:'right',fontStyle:'bold'}},
+    didParseCell:h=>{const k=h.cell.raw&&h.cell.raw._c;if(h.section==='body'&&k&&CC[k]){h.cell.styles.fillColor=CC[k];h.cell.styles.textColor=255;h.cell.styles.fontStyle='bold'}},
+    didDrawPage:()=>{const n=doc.internal.getNumberOfPages();doc.setFontSize(8);doc.setTextColor(140);doc.text(pt('YGO-Collection · '+D.l.name),14,doc.internal.pageSize.getHeight()-7);doc.text('Seite '+n,Wd-14,doc.internal.pageSize.getHeight()-7,{align:'right'});doc.setTextColor(0)}});
+  return doc.output('blob')}
+
+function save(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+window.priceExport=async(id,kind)=>{const D=reportData(id),base='Preisübersicht '+fname(D.l.name)+' '+today();
+  try{if(kind==='pdf'){toast('PDF wird erstellt…');save(await toPdf(D),base+'.pdf');toast('PDF gespeichert')}else{save(toXlsx(D),base+'.xlsx');toast('Excel-Datei gespeichert')}}
+  catch(err){console.error(err);toast('Export fehlgeschlagen: '+err.message)}};
+window._reportData=reportData;window._toXlsx=toXlsx;
+})();
 }
