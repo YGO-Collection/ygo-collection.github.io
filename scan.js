@@ -10,8 +10,8 @@ function normalize(rgba,w,h,r,pc=.99){
   const n=w*h,g=new Float32Array(n);
   for(let i=0,j=0;i<n;i++,j+=4)g[i]=.299*rgba[j]+.587*rgba[j+1]+.114*rgba[j+2];
   // Box-Blur über Integralbild (zweimal ≈ Gauß)
-  const blur=src=>{const W=w+1,I=new Float64Array(W*(h+1));
-    for(let y=0;y<h;y++){let s=0;for(let x=0;x<w;x++){s+=src[y*w+x];I[(y+1)*W+x+1]=I[y*W+x+1]+s}}
+  const blur=src=>{const W=w+1,I=new Uint32Array(W*(h+1));
+    for(let y=0;y<h;y++){let s=0;for(let x=0;x<w;x++){s+=src[y*w+x]|0;I[(y+1)*W+x+1]=I[y*W+x+1]+s}}
     const o=new Float32Array(n);
     for(let y=0;y<h;y++){const y0=Math.max(0,y-r),y1=Math.min(h,y+r+1);
       for(let x=0;x<w;x++){const x0=Math.max(0,x-r),x1=Math.min(w,x+r+1);

@@ -257,7 +257,7 @@ async function ocrPhoto(file,sch,prog){
   const w=Math.round(img.width*s),h=Math.round(img.height*s),cv=document.createElement('canvas');cv.width=w;cv.height=h;
   const g=cv.getContext('2d',{willReadFrequently:true});g.drawImage(img,0,0,w,h);img.close&&img.close();
   const id=g.getImageData(0,0,w,h);id.data.set(YGOScan.normalize(id.data,w,h,Math.max(3,Math.round(Math.max(w,h)/500)),.995));g.putImageData(id,0,0);
-  const M=scanM(),hits=[],jobs=[],ts=YGOScan.tiles(w,h),scales=[1,1.5];let done=0;
+  const M=scanM(),hits=[],jobs=[],ts=YGOScan.tiles(w,h),scales=[1,1.5];let done=0,jerr=null;
   for(const sc of scales)for(const t of ts){
     const tc=document.createElement('canvas');tc.width=Math.round(t.w*sc);tc.height=Math.round(t.h*sc);
     const tg=tc.getContext('2d');tg.imageSmoothingQuality='high';tg.drawImage(cv,t.x,t.y,t.w,t.h,0,0,tc.width,tc.height);
@@ -265,19 +265,19 @@ async function ocrPhoto(file,sch,prog){
       for(const b of data.blocks||[])for(const p of b.paragraphs||[])for(const l of p.lines||[]){
         const x=t.x+(l.bbox.x0+l.bbox.x1)/2/sc,y=t.y+(l.bbox.y0+l.bbox.y1)/2/sc;
         for(const c of M.codes(l.text))hits.push({...c,x,y});for(const pc of M.passcodes(l.text))hits.push({pass:pc,x,y})}
-    }).catch(()=>{}).finally(()=>prog(++done/(scales.length*ts.length))))}
-  await Promise.all(jobs);
+    }).catch(e=>{jerr=e}).finally(()=>prog(++done/(scales.length*ts.length))))}
+  await Promise.all(jobs);if(jerr&&!hits.length)throw jerr;
   return YGOScan.combine(hits,M,Math.max(w,h)*.012+10)}
 async function ocrPhotos(files,out){
-  const list=[...files];if(!list.length)return;let sch;try{sch=await ocrWorker(out)}catch(e){out.textContent='Texterkennung konnte nicht geladen werden.';return}
-  const all=new Map();let none=0;
+  const list=[...files];if(!list.length)return;let sch;try{sch=await ocrWorker(out)}catch(e){out.textContent='Texterkennung konnte nicht geladen werden: '+((e&&e.message)||e);return}
+  const all=new Map();let none=0,err='';
   for(let i=0;i<list.length;i++){const msg=`Lese Foto ${i+1} von ${list.length} …`;out.textContent=msg;
     try{const r=await ocrPhoto(list[i],sch,p=>out.textContent=`${msg} ${Math.round(p*100)} %`);if(!r.length)none++;
-      for(const c of r){const k=c.id+'|'+(c.code||'');const e=all.get(k);e?e.q+=c.q:all.set(k,{...c})}}catch(e){none++}}
+      for(const c of r){const k=c.id+'|'+(c.code||'');const e=all.get(k);e?e.q+=c.q:all.set(k,{...c})}}catch(e){none++;err=(e&&(e.message||e.name))||String(e)}}
   const res=[...all.values()],lines=res.map(c=>{const r=c.code&&(scanM().idx.get(c.code)||[]).find(x=>x[0]===c.id);return `${c.q} ${card(c.id)?.en||''}${r?` (${r[1][0]})`:''}`});
   const ta=$('#dlgf').t;ta.value=(ta.value.trim()?ta.value.trim()+'\n':'')+lines.join('\n');
   const n=res.reduce((a,b)=>a+b.q,0),nc=res.filter(c=>!c.code).reduce((a,b)=>a+b.q,0);
-  out.textContent=`${n} Karten erkannt${nc?` (${nc} davon ohne Set, Version bitte in der Zeile wählen)`:''}${none?`, auf ${none} Foto(s) nichts gefunden`:''}. Bitte Liste kurz prüfen, fehlende Karten von Hand ergänzen.`;$('#chk').click();
+  out.textContent=`${n} Karten erkannt${nc?` (${nc} davon ohne Set, Version bitte in der Zeile wählen)`:''}${none?`, auf ${none} Foto(s) nichts gefunden`:''}. Bitte Liste kurz prüfen, fehlende Karten von Hand ergänzen.${err?' Fehler: '+err:''} (Erkennung v2)`;$('#chk').click();
 }
 function importDlg(id){
   openDlg(`<h2>Liste einfügen</h2><p class="mut" style="margin:0">Eine Karte pro Zeile, z. B. „3 Ash Blossom &amp; Joyous Spring“, „Aschblüte &amp; Fröhlicher Frühling x2“ oder einfach der Name. Ein Set-Code in Klammern wählt die Version, z. B. „1 Ash Blossom &amp; Joyous Spring (RA01-EN008)“. Auch der Inhalt einer .ydk-Datei funktioniert.</p>
