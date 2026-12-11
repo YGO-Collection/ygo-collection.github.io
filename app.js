@@ -334,17 +334,17 @@ const GRPS=[['main','Main Deck','m','Monster'],['main','Main Deck','S','Zauber']
 const grpOf=e=>{if(e.sd)return 'D';if(e.pr)return 'P';if(e.z)return 'Z';const f=(e.id&&card(e.id)?.f)||'';if(f==='S'||f==='T')return f;if(f==='l')return 'l';if(/^[fsx]/.test(f))return f[0];if(/^[ner]/.test(f))return 'm';return 'o'};
 function vOrt(v,id){
   const l=LOCS.get(id);if(!l){v.innerHTML='<p>Diesen Ort gibt es nicht (mehr). <a href="#orte">Zurück</a></p>';return}
-  if(curLoc!==id||!lF.s)lF.s=l.kind==='deck'?'qn':'name';curLoc=id;setTimeout(drawChart);
+  if(curLoc!==id){lF.sd=false;lF.g=true}if(curLoc!==id||!lF.s)lF.s=l.kind==='deck'?'qn':'name';curLoc=id;setTimeout(drawChart);
   v.innerHTML=`<p><a href="#orte">← Alle Decks &amp; Orte</a></p>
   <div class="row" style="margin-bottom:6px"><i class="fr" style="height:34px;background:${esc(locCol(id,l))}"></i><h2 style="margin:0">${esc(l.name)}</h2><span class="tag" style="--k:${esc(locCol(id,l))}">${esc(KINDS[l.kind]||'')}</span><span class="sp"></span><button class="ghost rw" id="artb">Hintergrund</button><button class="ghost rw" id="edl">Bearbeiten</button></div>
   ${l.note?`<p class="mut" style="margin:0 0 6px">${esc(l.note)}</p>`:''}
   <div id="pres" class="pres"></div><p style="margin:0 0 18px"><span id="lsum"></span></p>
   <div class="row rw" style="margin-bottom:14px"><div class="ac" style="flex:1 1 280px"><input id="add" placeholder="Karte, Produkt oder Zubehör hinzufügen (z. B. Playmat)…" autocomplete="off"><ul id="acl" class="hide"></ul></div><button id="imp">Liste einfügen</button><button id="exp">Exportieren</button></div>
-  <div class="row" style="margin-bottom:10px"><input id="lq" placeholder="In dieser Liste suchen…" style="flex:2 1 200px" value="${esc(lF.q)}"><select id="lso" style="flex:1 1 160px">${[['qn','Anzahl (3-2-1), dann A–Z'],['name','Name A–Z'],['val','Summe absteigend'],['unit','Preis/Stück absteigend'],['q','Anzahl absteigend'],['set','Set-Code'],['frame','Kartenart']].map(([k,n])=>`<option value="${k}"${lF.s===k?' selected':''}>${n}</option>`).join('')}</select><label class="row" style="gap:6px;flex:0 0 auto;font-size:15px"><input type="checkbox" id="lg" style="width:auto;min-height:auto"${lF.g?' checked':''}> nach Main/Extra Deck</label><label class="row" style="gap:6px;flex:0 0 auto;font-size:15px"><input type="checkbox" id="lnv" style="width:auto;min-height:auto"${lF.nv?' checked':''}> nur ohne Version</label></div>
+  <div class="row" style="margin-bottom:10px"><input id="lq" placeholder="In dieser Liste suchen…" style="flex:2 1 200px" value="${esc(lF.q)}"><select id="lso" style="flex:1 1 160px">${[['qn','Anzahl (3-2-1), dann A–Z'],['name','Name A–Z'],['val','Summe absteigend'],['unit','Preis/Stück absteigend'],['q','Anzahl absteigend'],['set','Set-Code'],['frame','Kartenart']].map(([k,n])=>`<option value="${k}"${lF.s===k?' selected':''}>${n}</option>`).join('')}</select>${l.kind==='deck'?`<label class="row" style="gap:6px;flex:0 0 auto;font-size:15px" title="Neu hinzugefügte Karten landen im Side Deck"><input type="checkbox" id="lsd" style="width:auto;min-height:auto"${lF.sd?' checked':''}> Side Deck</label>`:''}<label class="row" style="gap:6px;flex:0 0 auto;font-size:15px"><input type="checkbox" id="lnv" style="width:auto;min-height:auto"${lF.nv?' checked':''}> nur ohne Version</label></div>
   <div id="ltab"></div>`;
-  $('#lq').oninput=e=>{lF.q=e.target.value;drawLoc(true);$('#lq').focus()};$('#lso').onchange=e=>{lF.s=e.target.value;drawLoc(true)};$('#lnv').onchange=e=>{lF.nv=e.target.checked;drawLoc(true)};$('#lg').onchange=e=>{lF.g=e.target.checked;drawLoc(true)};
+  $('#lq').oninput=e=>{lF.q=e.target.value;drawLoc(true);$('#lq').focus()};$('#lso').onchange=e=>{lF.s=e.target.value;drawLoc(true)};$('#lnv').onchange=e=>{lF.nv=e.target.checked;drawLoc(true)};{const sd=$('#lsd');if(sd)sd.onchange=e=>{lF.sd=e.target.checked;toast(lF.sd?'Neue Karten kommen ins Side Deck':'Neue Karten kommen ins Main/Extra Deck')}}
   $('#edl').onclick=()=>locDialog(id);$('#artb').onclick=()=>artDlg(id);drawPresence();$('#imp').onclick=()=>importDlg(id);$('#exp').onclick=()=>exportLoc(id);
-  autocomplete($('#add'),$('#acl'),c=>{const n=c.kind==='p'?{id:0,pr:c.p[0],n:c.p[1]}:c.kind==='z'?{id:0,n:c.n,z:1}:{id:c.id};editCards(id,cs=>{const e=cs.find(x=>sameV(x,n));if(e)e.q=(+e.q||0)+1;else cs.push({...n,q:1})});drawLoc(true)},true);
+  autocomplete($('#add'),$('#acl'),c=>{const n=c.kind==='p'?{id:0,pr:c.p[0],n:c.p[1]}:c.kind==='z'?{id:0,n:c.n,z:1}:{id:c.id,...(lF.sd&&isDeck(id)?{sd:1}:{})};editCards(id,cs=>{const e=cs.find(x=>sameV(x,n));if(e)e.q=(+e.q||0)+1;else cs.push({...n,q:1})});drawLoc(true)},true);
   drawLoc(true);
 }
 function grouped(order){const out=[];let sec='';
@@ -411,7 +411,12 @@ document.addEventListener('click',e=>{
   const go=e.target.closest('[data-go]');if(go){location.hash=go.dataset.go;return}
   const fd=e.target.closest('[data-find]');if(fd){sQ=fd.dataset.find;location.hash='suche';return}
   const b=e.target.closest('#ltab button[data-a]');if(!b)return;const i=+b.closest('tr').dataset.i;
-  if(b.dataset.a==='sd'){editCards(curLoc,cs=>{const x=cs[i];if(!x)return;const n={...x};if(n.sd)delete n.sd;else n.sd=1;const ex=cs.find((y,j)=>j!==i&&sameV(y,n));if(ex){ex.q=(+ex.q||0)+(+x.q||0);cs.splice(i,1)}else cs[i]=n});drawLoc(true);return}
+  if(b.dataset.a==='sd'){const x=locCards(curLoc)[i];if(!x)return;const q=+x.q||0;
+    const mv=n=>{editCards(curLoc,cs=>{const x=cs[i];if(!x)return;n=Math.min(n,+x.q||0);if(n<=0)return;const t={...x,q:0};if(t.sd)delete t.sd;else t.sd=1;
+      const ex=cs.find((y,j)=>j!==i&&sameV(y,t));if(ex)ex.q=(+ex.q||0)+n;else cs.push({...t,q:n});x.q-=n;if(x.q<=0)cs.splice(cs.indexOf(x),1)});drawLoc(true)};
+    if(q<=1){mv(1);return}
+    openDlg(`<h2>${x.sd?'Zurück ins Main/Extra Deck':'Ins Side Deck'}</h2><p style="margin:0">${esc(cname(x))}: wie viele der ${q} Exemplare?</p><div class="row">${Array.from({length:q},(_,k)=>`<button type="button" class="${k===q-1?'pri':''}" data-n="${k+1}">${k+1}</button>`).join('')}<span class="sp"></span><button value="x" formnovalidate>Abbrechen</button></div>`,null);
+    for(const bb of document.querySelectorAll('#dlgf [data-n]'))bb.onclick=()=>{$('#dlg').close();mv(+bb.dataset.n)};return}
   if(b.dataset.a==='rm')editCards(curLoc,cs=>cs.splice(i,1)),drawLoc(true);else if(b.dataset.a==='map')mapDlg(curLoc,i);else moveDlg(curLoc,i);
 });
 function moveDlg(from,i){
@@ -447,7 +452,7 @@ function importDlg(id){
   <textarea name="t" placeholder="3 Ash Blossom &amp; Joyous Spring&#10;2 Called by the Grave&#10;1 Accesscode Talker"></textarea><div id="prev"></div>
   <div class="row"><span class="sp"></span><button value="x" formnovalidate>Abbrechen</button><button type="button" id="chk">Prüfen</button><button class="pri" value="ok">Hinzufügen</button></div>`,f=>{
     const r=parseList(f.t.value),addBad=f.querySelector('[name=bad]')?.checked;
-    editCards(id,cs=>{for(const {c,q,r:pr} of r.ok){const n={id:c.id};if(pr){n.s=pr[0];n.ra=pr[1];if(pr[3])n.pid=pr[3]}const e=cs.find(x=>sameV(x,n));e?e.q+=q:cs.push({...n,q})}
+    editCards(id,cs=>{for(const {c,q,r:pr} of r.ok){const n={id:c.id,...(lF.sd&&isDeck(id)?{sd:1}:{})};if(pr){n.s=pr[0];n.ra=pr[1];if(pr[3])n.pid=pr[3]}const e=cs.find(x=>sameV(x,n));e?e.q+=q:cs.push({...n,q})}
       if(addBad)for(const b of r.bad)cs.push({id:0,n:b.n,q:b.q})});drawLoc(true);toast(r.ok.reduce((s,o)=>s+o.q,0)+' Karten hinzugefügt');
   });
   $('#chk').onclick=()=>{const r=parseList($('#dlgf').t.value);
