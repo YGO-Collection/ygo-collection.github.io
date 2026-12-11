@@ -36,8 +36,9 @@ async function loadCards(){
     for(const [id,en,de,p,f] of j.cards){const c={id,en,de,p,f};CARDS.set(id,c);IDX.push([norm(en),norm(de),c]);NAMEMAP.set(norm(en),c);if(de)NAMEMAP.set(norm(de),c)}
   }catch(e){toast('Kartendaten konnten nicht geladen werden')}
   $('#prog').classList.add('hide');render();
+  fetch('data/avg.json',{cache:'no-cache'}).then(r=>r.json()).then(j=>{AVG=j.a||{};drawChart()}).catch(()=>{});
   fetch('data/products.json',{cache:'no-cache'}).then(r=>r.json()).then(j=>{PROD=new Map(j.p.map(x=>[x[0],x]));PIDX=j.p.map(x=>[norm(x[1]),x]);rerender();updHeader()}).catch(()=>{});
-  try{const j=await (await fetch('data/prints.json',{cache:'no-cache'})).json();PRINTS=j.p;PCACHE.clear();SETIDX=null;SETS=j.sets;printsV=j.v;updHeader();rerender()}catch(e){toast('Set-Daten konnten nicht geladen werden')}
+  try{const j=await (await fetch('data/prints.json',{cache:'no-cache'})).json();PRINTS=j.p;PCACHE.clear();CHEAP.clear();SETIDX=null;SETS=j.sets;printsV=j.v;updHeader();rerender()}catch(e){toast('Set-Daten konnten nicht geladen werden')}
 }
 function rerender(){const h=route();if(h.startsWith('ort-'))drawLoc(false);else if(!document.querySelector('#view input:focus'))render()}
 const NORAR=/^(super )?short print$/i,PCACHE=new Map();
@@ -118,23 +119,37 @@ function updHeader(){
 }
 const fmtD=d=>{const [y,m,dd]=String(d).slice(0,10).split('-');return dd?`${dd}.${m}.${y}`:d};
 const svg=$('#chart');
+let AVG={};
+/* geschätzte Vergangenheit aus Cardmarket-Durchschnitten (Ø 1/7/30 Tage) relativ zum Trend */
+const CHEAP=new Map();
+function estPid(e){if(e.pr)return +e.pr;if(!e.id)return 0;if(e.pid)return +e.pid;const r=prow(e);if(r&&r[3])return r[3];
+  if(!CHEAP.get(e.id)){let b=null;for(const x of prints(e.id))if(x[3]&&x[4]!=null&&AVG[x[3]]&&(!b||x[4]<b[4]))b=x;if(b)CHEAP.set(e.id,b[3])}return CHEAP.get(e.id)||0}
+function estFactor(e,k){if(e.p!=null&&e.p!=='')return 1;const pid=estPid(e),a=pid&&AVG[pid];if(!a||!a[k])return 1;
+  const t=e.pr?(PROD.get(pid)?.[3]):(PRICES['p'+pid]??prints(e.id).find(r=>r[3]===pid)?.[4]);if(!t)return 1;return Math.min(5,Math.max(.2,a[k]/t))}
+function estPts(id,nowV){if(!Object.keys(AVG).length)return [];const ids=id?[id]:[...LOCS.keys()];let base=0;const w=[0,0,0];
+  for(const l of ids)for(const e of locCards(l)){const v=unit(e)*(+e.q||0);if(!v)continue;base+=v;for(let k=0;k<3;k++)w[k]+=v*estFactor(e,k)}
+  if(!base)return [];const day=n=>{const d=new Date();d.setDate(d.getDate()-n);return d.toISOString().slice(0,10)};
+  return [[2,15],[1,4],[0,1]].map(([k,n])=>({d:day(n),total:Math.round(nowV*w[k]/base*100)/100,est:['1','7','30'][k]}))}
 function chartPts(){
   const id=curLoc&&LOCS.has(curLoc)?curLoc:null;
-  if(!id)return HIST.slice(-120);
+  const withEst=pts=>{if(!pts.length)return pts;const e=estPts(id,pts.at(-1).total).filter(p=>p.d<pts[0].d);return [...e,...pts]};
+  if(!id){const h=HIST.slice(-120);if(!h.some(x=>x.d===today()))h.push({d:today(),total:totals().v});return withEst(h)}
   const pts=HIST.filter(h=>h.kinds&&h.kinds._l&&h.kinds._l[id]!=null&&h.d<today()).map(h=>({d:h.d,total:+h.kinds._l[id]}));
-  pts.push({d:today(),total:Math.round(locVal(id)*100)/100});return pts.slice(-120);
+  pts.push({d:today(),total:Math.round(locVal(id)*100)/100});return withEst(pts.slice(-120));
 }
 function drawChart(){
   const W=svg.clientWidth,H=svg.clientHeight;const pts=chartPts(),l=curLoc&&LOCS.get(curLoc);
-  const cap=$('#figcap');if(cap){cap.textContent=l?'Wertverlauf: '+l.name:'';cap.classList.toggle('hide',!l)}
+  const cap=$('#figcap'),hasE=pts.some(p=>p.est);if(cap){cap.textContent=(l?'Wertverlauf: '+l.name:'')+(hasE?(l?' · ':'')+'gestrichelt = geschätzt':'');cap.classList.toggle('hide',!l&&!hasE)}
   $('#figempty').textContent=l?`Der Wertverlauf von „${l.name}“ erscheint hier, sobald an mehreren Tagen Werte für dieses Deck gespeichert wurden.`:'Der Wertverlauf erscheint hier, sobald an mehreren Tagen Werte gespeichert wurden.';
   $('#figempty').classList.toggle('hide',pts.length>1);if(pts.length<2||!W){svg.innerHTML='';return}
   const vs=pts.map(p=>p.total),lo=Math.min(...vs)*.97,hi=Math.max(...vs)*1.02||1,pad=8,L=W<520?8:60;
-  const x=i=>L+(W-L-pad)*i/(pts.length-1),y=v=>pad+(H-28-pad)*(1-(v-lo)/(hi-lo||1));
+  const t0=Date.parse(pts[0].d),t1=Date.parse(pts.at(-1).d)||t0+1,x=i=>L+(W-L-pad)*((Date.parse(pts[i].d)-t0)/((t1-t0)||1)),y=v=>pad+(H-28-pad)*(1-(v-lo)/(hi-lo||1));
   const d=pts.map((p,i)=>(i?'L':'M')+x(i).toFixed(1)+' '+y(p.total).toFixed(1)).join('');
   let g='';if(W>=520)for(const v of [lo,(lo+hi)/2,hi])g+=`<text x="${L-8}" y="${y(v)+4}" text-anchor="end" style="fill:var(--band-mut)" font-size="12">${esc(Math.round(v).toLocaleString('de-DE'))} €</text><line x1="${L}" x2="${W-pad}" y1="${y(v)}" y2="${y(v)}" style="stroke:var(--band-line)"/>`;
   svg.innerHTML=`<defs><linearGradient id="gf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--gold)" stop-opacity=".35"/><stop offset="1" style="stop-color:var(--gold)" stop-opacity="0"/></linearGradient></defs>${g}
-  <path d="${d}L${x(pts.length-1)} ${H-28}L${L} ${H-28}Z" fill="url(#gf)"/><path d="${d}" fill="none" style="stroke:var(--gold)" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="${d}L${x(pts.length-1)} ${H-28}L${L} ${H-28}Z" fill="url(#gf)"/>${(()=>{const ne=pts.filter(p=>p.est).length;if(!ne)return `<path d="${d}" fill="none" style="stroke:var(--gold)" stroke-width="2.5" stroke-linejoin="round"/>`;
+    const seg=(a,b)=>pts.slice(a,b).map((p,j)=>(j?'L':'M')+x(a+j).toFixed(1)+' '+y(p.total).toFixed(1)).join('');
+    return `<path d="${seg(0,ne+1)}" fill="none" style="stroke:var(--gold)" stroke-width="2" stroke-dasharray="5 5" opacity=".75"/>${pts.length>ne+1?`<path d="${seg(ne,pts.length)}" fill="none" style="stroke:var(--gold)" stroke-width="2.5" stroke-linejoin="round"/>`:''}${pts.slice(0,ne).map((p,i)=>`<circle cx="${x(i)}" cy="${y(p.total)}" r="3" style="fill:none;stroke:var(--gold)" stroke-width="1.5"><title>geschätzt aus Cardmarket-Ø ${p.est} Tage: ${esc(eur(p.total))}</title></circle>`).join('')}`})()}
   <circle cx="${x(pts.length-1)}" cy="${y(vs.at(-1))}" r="4.5" style="fill:var(--gold)"/>
   <text x="${L}" y="${H-8}" style="fill:var(--band-mut)" font-size="12">${esc(fmtD(pts[0].d))}</text><text x="${W-pad}" y="${H-8}" text-anchor="end" style="fill:var(--band-mut)" font-size="12">${esc(fmtD(pts.at(-1).d))}</text>`;
 }

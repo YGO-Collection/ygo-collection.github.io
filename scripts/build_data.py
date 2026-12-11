@@ -124,4 +124,12 @@ for p in pn:
     if sn: row += [sidx[sn], 1 if cat in FIX else 0]
     prods.append(row)
 json.dump({'v': stand, 'p': prods}, open(os.path.join(OUT, 'products.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
+# ---- avg.json: Cardmarket-Durchschnitte (1/7/30 Tage) je genutztem Produkt, fuer einen geschaetzten Wertverlauf
+need = {r[3] for rows in out.values() for r in rows if r[3]} | {p[0] for p in prods}
+avg = {}
+for pid in need:
+    g = pg.get(pid) or {}
+    v = [g.get('avg1'), g.get('avg7'), g.get('avg30')]
+    if any(v): avg[pid] = [round(x, 2) if x else 0 for x in v]
+json.dump({'v': stand, 'a': avg}, open(os.path.join(OUT, 'avg.json'), 'w'), separators=(',', ':'))
 print(f'{len(cards)} Karten, {sum(map(len, out.values()))} Drucke, {len(prods)} Produkte, Stand {stand}')
