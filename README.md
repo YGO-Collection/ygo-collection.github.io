@@ -1,4 +1,4 @@
-# YGO Sammlung
+# YGO-Collection
 
 Web-App zum Verwalten einer Yu-Gi-Oh-Sammlung: Decks, Binder und Kisten anlegen, Kartenlisten pflegen,
 sehen wo welche Karte liegt, und den Wert der Sammlung mit Cardmarket-Preisen pro Druck (Set + Rarität) verfolgen.
@@ -18,7 +18,7 @@ Läuft im Browser auf PC und Handy und lässt sich als App installieren (PWA).
    in `config.js` eintragen. Der anon-Schlüssel ist öffentlich gedacht; geschützt werden die Daten durch die Regeln im Schema.
    Den *service_role*-Schlüssel niemals hier eintragen.
 4. **Anmelde-Adresse erlauben:** unter „Authentication → URL Configuration“ als *Site URL* die Adresse der App
-   eintragen (z. B. `https://wladi92-ctrl.github.io/ygo-sammlung/`) und dieselbe Adresse unter *Redirect URLs*.
+   eintragen (z. B. `https://wladi92-ctrl.github.io/YGO-Collection/`) und dieselbe Adresse unter *Redirect URLs*.
 5. **GitHub Pages einschalten:** Repo auf öffentlich stellen (Settings → General → Danger Zone → Change visibility),
    dann Settings → Pages → Source: „GitHub Actions“. Danach unter Actions den Workflow „Daten bauen und veröffentlichen“ starten.
 
