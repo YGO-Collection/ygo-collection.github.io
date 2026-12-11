@@ -36,9 +36,13 @@ Wer nicht freigeschaltet ist, kann sich zwar anmelden, sieht aber keine Daten.
 
 Kartendaten: [YGOPRODeck API](https://ygoprodeck.com/api-guide/). Preise: Cardmarket.
 
-## Foto-Erkennung (optional)
+## Foto-Erkennung
 
-„Liste einfügen → Fotos erkennen“ schickt Fotos an die Supabase Edge Function `scan-cards`,
+**Gratis:** „Liste einfügen → Fotos erkennen (gratis)“ liest im Browser per Texterkennung (Tesseract.js)
+die Set-Codes auf den Karten und ordnet sie dem Druck zu. Karten dafür gerade und scharf fotografieren.
+Die Rarität wählst du danach in der Zeile.
+
+**Mit KI (optional):** „Fotos mit KI erkennen“ schickt Fotos an die Supabase Edge Function `scan-cards`,
 die Kartennamen und Set-Codes mit Claude (Anthropic API) ausliest. Einrichtung:
 
 1. API-Schlüssel auf https://platform.claude.com anlegen (Guthaben aufladen; ein Foto kostet grob 2 bis 5 Cent).

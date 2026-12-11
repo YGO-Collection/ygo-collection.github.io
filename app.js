@@ -241,16 +241,45 @@ async function scanPhotos(files,out){
     for(const k of data.cards)if(k.name||k.set_code)lines.push(`${Math.max(1,k.quantity|0)} ${k.name}${k.set_code?` (${k.set_code}${k.rarity?' '+k.rarity:''})`:''}`)}
   const ta=$('#dlgf').t;ta.value=(ta.value.trim()?ta.value.trim()+'\n':'')+lines.join('\n');out.textContent=`${lines.length} Zeilen erkannt. Bitte kurz prüfen, dann „Hinzufügen“.`;$('#chk').click();
 }
+let OCRW=null;
+function loadScript(src){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.append(s)})}
+async function ocrWorker(out){
+  if(OCRW)return OCRW;out.textContent='Lade Texterkennung (einmalig ca. 5 MB) …';
+  if(!window.Tesseract)await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/tesseract.min.js');
+  OCRW=await Tesseract.createWorker('eng',1,{logger:m=>{if(m.status==='recognizing text'&&ocrMsg)out.textContent=ocrMsg+' '+Math.round(m.progress*100)+' %'}});
+  await OCRW.setParameters({tessedit_pageseg_mode:'11',tessedit_char_whitelist:'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-'});return OCRW}
+let ocrMsg='';
+async function ocrCanvas(file){const img=await createImageBitmap(file);const s=Math.min(1,3200/Math.max(img.width,img.height));const cv=document.createElement('canvas');cv.width=Math.round(img.width*s);cv.height=Math.round(img.height*s);
+  const g=cv.getContext('2d');g.filter='grayscale(1) contrast(1.4)';g.drawImage(img,0,0,cv.width,cv.height);return cv}
+const DIG={O:'0',Q:'0',D:'0',I:'1',L:'1',S:'5',B:'8',Z:'2',G:'6'};
+function findCodes(text){
+  const found=[],idx=codeIdx();
+  for(const tok of text.toUpperCase().split(/[^A-Z0-9-]+/)){
+    const m=tok.match(/([A-Z0-9]{3,4})-?([A-Z]{0,2})([0-9OQDILSBZG]{3})$/);if(!m)continue;
+    const num=m[3].replace(/[OQDILSBZG]/g,c=>DIG[c]);
+    const pre=[m[1],m[1].replace(/O/g,'0'),m[1].replace(/0/g,'O'),m[1].replace(/I/g,'1'),m[1].replace(/1/g,'I')];
+    const hit=pre.map(p=>normCode(p+'-'+(m[2]||'EN')+num)).find(k=>idx.has(k));if(hit)found.push(hit)}
+  return found}
+async function ocrPhotos(files,out){
+  const list=[...files];if(!list.length)return;let w;try{w=await ocrWorker(out)}catch(e){out.textContent='Texterkennung konnte nicht geladen werden.';return}
+  const cnt=new Map();let none=0;
+  for(let i=0;i<list.length;i++){ocrMsg=`Lese Foto ${i+1} von ${list.length} …`;out.textContent=ocrMsg;
+    try{const {data}=await w.recognize(await ocrCanvas(list[i]));const f=findCodes(data.text||'');if(!f.length)none++;for(const k of f)cnt.set(k,(cnt.get(k)||0)+1)}catch(e){none++}}
+  ocrMsg='';const lines=[...cnt].map(([k,q])=>{const [id,r]=codeIdx().get(k)[0];return `${q} ${card(id)?.en||''} (${r[0]})`});
+  const ta=$('#dlgf').t;ta.value=(ta.value.trim()?ta.value.trim()+'\n':'')+lines.join('\n');
+  out.textContent=`${[...cnt.values()].reduce((a,b)=>a+b,0)} Karten über ihren Set-Code erkannt${none?`, auf ${none} Foto(s) nichts gefunden`:''}. Rarität bitte danach in der Zeile wählen; fehlende Karten von Hand ergänzen.`;$('#chk').click();
+}
 function importDlg(id){
   openDlg(`<h2>Liste einfügen</h2><p class="mut" style="margin:0">Eine Karte pro Zeile, z. B. „3 Ash Blossom &amp; Joyous Spring“, „Aschblüte &amp; Fröhlicher Frühling x2“ oder einfach der Name. Ein Set-Code in Klammern wählt die Version, z. B. „1 Ash Blossom &amp; Joyous Spring (RA01-EN008)“. Auch der Inhalt einer .ydk-Datei funktioniert.</p>
-  <div class="row"><label class="btn" style="display:inline-flex;align-items:center;cursor:pointer">Fotos erkennen<input type="file" id="pics" accept="image/*" multiple style="display:none"></label><span class="mut" id="picst" style="font-size:14px">Mehrere Fotos gleichzeitig möglich, z. B. ein ausgelegtes Deck. Set-Codes sollten lesbar sein.</span></div>
+  <div class="row"><label class="btn" style="display:inline-flex;align-items:center;cursor:pointer">Fotos erkennen (gratis)<input type="file" id="pics" accept="image/*" multiple style="display:none"></label><label class="btn" style="display:inline-flex;align-items:center;cursor:pointer">Fotos mit KI erkennen<input type="file" id="picsai" accept="image/*" multiple style="display:none"></label></div>
+  <p class="mut" id="picst" style="font-size:14px;margin:0">Gratis: liest die Set-Codes, Karten dafür gerade und scharf fotografieren, gutes Licht, wenig Spiegelung. KI: liest auch Namen und Rarität, auch bei schrägen Fotos, kostet ein paar Cent pro Foto.</p>
   <textarea name="t" placeholder="3 Ash Blossom &amp; Joyous Spring&#10;2 Called by the Grave&#10;1 Accesscode Talker"></textarea><div id="prev"></div>
   <div class="row"><span class="sp"></span><button value="x" formnovalidate>Abbrechen</button><button type="button" id="chk">Prüfen</button><button class="pri" value="ok">Hinzufügen</button></div>`,f=>{
     const r=parseList(f.t.value),addBad=f.querySelector('[name=bad]')?.checked;
     editCards(id,cs=>{for(const {c,q,r:pr} of r.ok){const n={id:c.id};if(pr){n.s=pr[0];n.ra=pr[1];if(pr[3])n.pid=pr[3]}const e=cs.find(x=>sameV(x,n));e?e.q+=q:cs.push({...n,q})}
       if(addBad)for(const b of r.bad)cs.push({id:0,n:b.n,q:b.q})});drawLoc(true);toast(r.ok.reduce((s,o)=>s+o.q,0)+' Karten hinzugefügt');
   });
-  $('#pics').onchange=e=>scanPhotos(e.target.files,$('#picst'));
+  $('#pics').onchange=e=>ocrPhotos(e.target.files,$('#picst'));$('#picsai').onchange=e=>scanPhotos(e.target.files,$('#picst'));
   $('#chk').onclick=()=>{const r=parseList($('#dlgf').t.value);
     $('#prev').innerHTML=`<p><b>${r.ok.reduce((s,o)=>s+o.q,0)}</b> Karten erkannt (${r.ok.length} verschiedene), Wert ${esc(eur(r.ok.reduce((s,o)=>s+o.q*(o.r&&o.r[4]!=null?o.r[4]:mkt(o.c.id)),0)))}.</p>${r.bad.length?`<p style="color:var(--bad)">Nicht erkannt: ${r.bad.map(b=>esc(b.q+'× '+b.n)).join(', ')}</p><label class="row"><input type="checkbox" name="bad" style="width:auto;min-height:auto"> Trotzdem als eigene Einträge übernehmen</label>`:''}`};
 }
