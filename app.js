@@ -250,7 +250,7 @@ async function ocrWorker(out){
   for(let i=0;i<n;i++){const w=await Tesseract.createWorker('eng',1);await w.setParameters({tessedit_pageseg_mode:'11'});sch.addWorker(w)}
   return OCRW=sch}
 let SCANM=null;
-const scanM=()=>SCANM||(Object.keys(PRINTS).length?SCANM=YGOScan.matcher(PRINTS,id=>!!card(id),normCode):YGOScan.matcher(PRINTS,id=>!!card(id),normCode));
+const scanM=()=>{if(SCANM)return SCANM;const m=YGOScan.matcher(PRINTS,id=>!!card(id),normCode,[...CARDS.values()].map(c=>[c.id,c.en,c.de]));if(Object.keys(PRINTS).length&&CARDS.size)SCANM=m;return m};
 // Foto lesen: Hintergrund ausgleichen, in Kacheln (normal und vergrößert) erkennen, Set-Codes und Passcodes sammeln
 async function ocrPhoto(file,sch,prog){
   const img=await createImageBitmap(file),mx=Math.max(img.width,img.height),s=Math.min(4096/mx,Math.max(1,2400/mx));
@@ -264,7 +264,8 @@ async function ocrPhoto(file,sch,prog){
     jobs.push(sch.addJob('recognize',tc,{},{blocks:true,text:true}).then(({data})=>{
       for(const b of data.blocks||[])for(const p of b.paragraphs||[])for(const l of p.lines||[]){
         const x=t.x+(l.bbox.x0+l.bbox.x1)/2/sc,y=t.y+(l.bbox.y0+l.bbox.y1)/2/sc;
-        for(const c of M.codes(l.text))hits.push({...c,x,y});for(const pc of M.passcodes(l.text))hits.push({pass:pc,x,y})}
+        for(const c of M.codes(l.text))hits.push({...c,x,y});for(const pc of M.passcodes(l.text))hits.push({pass:pc,x,y});
+        for(const r of M.raw(l.text))hits.push({raw:1,...r,x,y});const nm=M.names(l.text);if(nm)hits.push({name:nm.id,score:nm.score,x,y,w:(l.bbox.x1-l.bbox.x0)/sc})}
     }).catch(e=>{jerr=e}).finally(()=>prog(++done/(scales.length*ts.length))))}
   await Promise.all(jobs);if(jerr&&!hits.length)throw jerr;
   return YGOScan.combine(hits,M,Math.max(w,h)*.012+10)}
@@ -277,12 +278,12 @@ async function ocrPhotos(files,out){
   const res=[...all.values()],lines=res.map(c=>{const r=c.code&&(scanM().idx.get(c.code)||[]).find(x=>x[0]===c.id);return `${c.q} ${card(c.id)?.en||''}${r?` (${r[1][0]})`:''}`});
   const ta=$('#dlgf').t;ta.value=(ta.value.trim()?ta.value.trim()+'\n':'')+lines.join('\n');
   const n=res.reduce((a,b)=>a+b.q,0),nc=res.filter(c=>!c.code).reduce((a,b)=>a+b.q,0);
-  out.textContent=`${n} Karten erkannt${nc?` (${nc} davon ohne Set, Version bitte in der Zeile wählen)`:''}${none?`, auf ${none} Foto(s) nichts gefunden`:''}. Bitte Liste kurz prüfen, fehlende Karten von Hand ergänzen.${err?' Fehler: '+err:''} (Erkennung v2)`;$('#chk').click();
+  out.textContent=`${n} Karten erkannt${nc?` (${nc} davon ohne Set, Version bitte in der Zeile wählen)`:''}${none?`, auf ${none} Foto(s) nichts gefunden`:''}. Bitte Liste kurz prüfen, fehlende Karten von Hand ergänzen.${err?' Fehler: '+err:''} (Erkennung v3)`;$('#chk').click();
 }
 function importDlg(id){
   openDlg(`<h2>Liste einfügen</h2><p class="mut" style="margin:0">Eine Karte pro Zeile, z. B. „3 Ash Blossom &amp; Joyous Spring“, „Aschblüte &amp; Fröhlicher Frühling x2“ oder einfach der Name. Ein Set-Code in Klammern wählt die Version, z. B. „1 Ash Blossom &amp; Joyous Spring (RA01-EN008)“. Auch der Inhalt einer .ydk-Datei funktioniert.</p>
   <div class="row"><label class="btn" style="display:inline-flex;align-items:center;cursor:pointer">Fotos erkennen (gratis)<input type="file" id="pics" accept="image/*" multiple style="display:none"></label><label class="btn" style="display:inline-flex;align-items:center;cursor:pointer">Fotos mit KI erkennen<input type="file" id="picsai" accept="image/*" multiple style="display:none"></label></div>
-  <p class="mut" id="picst" style="font-size:14px;margin:0">Gratis: liest Set-Code und Passcode (Zahl unten links). Tipp: bis ca. 9 Karten pro Foto, von oben, scharf, ohne Blitz und ohne Spiegelung. Dauert je Foto etwa eine Minute. KI: liest auch Namen und Rarität, auch bei schrägen Fotos, kostet ein paar Cent pro Foto.</p>
+  <p class="mut" id="picst" style="font-size:14px;margin:0">Gratis: liest Set-Code und Passcode (Zahl unten links). Tipp: Kamera im 4:3-Format, höchstens 3–4 Karten pro Foto, bildfüllend von oben, scharf, ohne Blitz und Spiegelung. Dauert je Foto etwa eine Minute. KI: liest auch Namen und Rarität, auch bei schrägen Fotos, kostet ein paar Cent pro Foto.</p>
   <textarea name="t" placeholder="3 Ash Blossom &amp; Joyous Spring&#10;2 Called by the Grave&#10;1 Accesscode Talker"></textarea><div id="prev"></div>
   <div class="row"><span class="sp"></span><button value="x" formnovalidate>Abbrechen</button><button type="button" id="chk">Prüfen</button><button class="pri" value="ok">Hinzufügen</button></div>`,f=>{
     const r=parseList(f.t.value),addBad=f.querySelector('[name=bad]')?.checked;
