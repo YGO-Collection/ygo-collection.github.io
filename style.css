@@ -123,3 +123,7 @@ main:has(#artbg) .lt tbody tr{background:color-mix(in srgb,var(--bg) 70%,transpa
 .art{position:relative;padding:0;border:2px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card);display:grid;min-height:auto;font-weight:500;font-size:12px;text-align:left}
 .art img{width:100%;aspect-ratio:1;object-fit:cover;display:block;background:var(--hover)}.art span{padding:4px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .art.on{border-color:var(--acc)}.art b{position:absolute;top:6px;right:6px;background:var(--acc);color:var(--acc-ink);border-radius:999px;width:24px;height:24px;display:grid;place-items:center;font-size:13px}
+.lt tr.gsec td{font:600 22px/1.2 var(--fh);padding:22px 8px 6px;border-bottom:2px solid var(--line)}
+.lt tr.grp td{font-weight:600;color:var(--mut);font-size:14px;text-transform:uppercase;letter-spacing:.06em;padding:12px 8px 4px}
+.lt tr.gsec:first-child td{padding-top:6px}
+@media(max-width:600px){.lt tr.gsec,.lt tr.grp{display:block;padding:0;border:0}.lt tr.gsec td,.lt tr.grp td{display:block}}
