@@ -6,7 +6,8 @@ const eurF=new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR'});
 const eur=v=>eurF.format(v||0);
 const KBASE={deck:'Deck',binder:'Binder',box:'Kiste'};let KINDS={...KBASE,other:'Sonstiges'},CUSTOMK=[],SETTINGS_OK=null;
 let KORDER=JSON.parse(localStorage.getItem('ygo-korder')||'[]');
-let ARTMAP=JSON.parse(localStorage.getItem('ygo-artmap')||'{}');
+let ARTMAP=JSON.parse(localStorage.getItem('ygo-artmap')||'{}'),CUST=JSON.parse(localStorage.getItem('ygo-cust')||'{}');
+const AN=x=>/^ca-/.test(x)?String(x):+x;
 const kidx=k=>{const i=KORDER.indexOf(k);return i<0?999+Object.keys(KINDS).indexOf(k):i};
 let KB=JSON.parse(localStorage.getItem('ygo-kbase')||'null')||{r:{},h:[]};
 function setKinds(list){CUSTOMK=Array.isArray(list)?list:[];const all={};for(const k in KBASE)if(!KB.h?.includes(k))all[k]=KB.r?.[k]||KBASE[k];for(const c of CUSTOMK)all[c.k]=c.n;if(!KB.h?.includes('other'))all.other=KB.r?.other||'Sonstiges';const ks=Object.keys(all),ix=k=>{const i=KORDER.indexOf(k);return i<0?999+ks.indexOf(k):i};KINDS={};for(const k of ks.sort((a,b)=>ix(a)-ix(b)))KINDS[k]=all[k];if(typeof applyUI==='function')applyUI()}
@@ -65,7 +66,7 @@ const condB=k=>{const c=CONDS.find(x=>x[0]===(k||'NM'))||CONDS[1];return `<span 
 const adjF=e=>(1+((e.c&&ADJ.c?.[e.c])||0)/100)*(1+((e.lg&&ADJ.l?.[e.lg])||0)/100);
 const baseUnit=e=>{if(e.pr)return PROD.get(+e.pr)?.[3]||0;if(!e.id)return 0;if(e.pid&&PRICES['p'+e.pid]!=null)return PRICES['p'+e.pid];const r=prow(e);if(r&&r[4]!=null)return r[4];return mkt(e.id)};
 const unit=e=>{if(e.p!=null&&e.p!=='')return +e.p;return Math.max(0,baseUnit(e)*adjF(e))};
-const sameV=(a,b)=>a.id===b.id&&!!a.sd===!!b.sd&&(a.pr||0)==(b.pr||0)&&!!a.z===!!b.z&&(a.n||'')===(b.n||'')&&(a.s||'')===(b.s||'')&&(a.ra||'')===(b.ra||'')&&(a.r||'')===(b.r||'')&&(a.c||'')===(b.c||'')&&(a.lg||'')===(b.lg||'')&&(+a.art||0)===(+b.art||0)&&a.p==b.p;
+const sameV=(a,b)=>a.id===b.id&&!!a.sd===!!b.sd&&(a.pr||0)==(b.pr||0)&&!!a.z===!!b.z&&(a.n||'')===(b.n||'')&&(a.s||'')===(b.s||'')&&(a.ra||'')===(b.ra||'')&&(a.r||'')===(b.r||'')&&(a.c||'')===(b.c||'')&&(a.lg||'')===(b.lg||'')&&String(a.art||0)===String(b.art||0)&&a.p==b.p;
 const cname=e=>e.pr?(PROD.get(+e.pr)?.[1]||e.n||'Produkt #'+e.pr):e.id?(card(e.id)?.en||('#'+e.id)):(e.n||'?');
 function search(q,n=Infinity){
   q=norm(q);if(q.length<2)return[];const out=[],tk=q.split(' ').filter(Boolean);
@@ -299,12 +300,12 @@ function mapDlg(id,i){const e=locCards(id)[i];if(!e||e.id)return;const c=fz().ca
   <div class="row"><span class="sp"></span><button value="x" formnovalidate>Abbrechen</button><button class="pri" value="ok">Zuordnen</button></div>`,async f=>{const cid=+f.pick.value;if(!cid)return;
     editCards(id,cs=>{const x=cs[i];if(!x||x.id)return;const n={id:cid};const ex=cs.find(y=>sameV(y,n));if(ex){ex.q+=x.q;cs.splice(i,1)}else{delete x.n;x.id=cid}});drawLoc(true);await saveAlias({[YGOImport.norm(e.n)]:cid});toast('Zugeordnet')});
   const sel=$('#dlgf').pick;autocomplete($('#mps'),$('#mps').nextElementSibling,c=>{if(![...sel.options].some(o=>+o.value===c.id))sel.add(new Option(optLabel(c.id),c.id));sel.value=c.id})}
-const thumbUrl=id=>`https://images.ygoprodeck.com/images/cards_small/${+id}.jpg`;
+const thumbUrl=id=>/^ca-/.test(id)?(CUST[id]?.img||''):`https://images.ygoprodeck.com/images/cards_small/${+id}.jpg`;
 let AINV=null,AINVsrc=null;
-const artsOf=id=>{if(AINVsrc!==ALT){AINV=new Map();for(const [a,m] of Object.entries(ALT)){const k=+m;if(!AINV.has(k))AINV.set(k,[k]);AINV.get(k).push(+a)}AINVsrc=ALT}const m=+(ALT[id]||id);return AINV.get(m)||[m]};
-const codeArt=(id,code)=>{const a=+ARTMAP[code];return a&&artsOf(id).includes(a)?a:0};
+const artsOf=id=>{if(AINVsrc!==ALT){AINV=new Map();for(const [a,m] of Object.entries(ALT)){const k=+m;if(!AINV.has(k))AINV.set(k,[k]);AINV.get(k).push(+a)}AINVsrc=ALT}const m=+(ALT[id]||id);const cu=Object.keys(CUST).filter(k=>+CUST[k].id===m).sort();return [...(AINV.get(m)||[m]),...cu]};
+const codeArt=(id,code)=>{const a=ARTMAP[code]?AN(ARTMAP[code]):0;return a&&artsOf(id).includes(a)?a:0};
 const printArt=e=>codeArt(e.id,e.s)||+(ALT[e.id]||e.id);
-const artId=e=>!e.id?0:e.art&&artsOf(e.id).includes(+e.art)?+e.art:printArt(e);
+const artId=e=>!e.id?0:e.art&&artsOf(e.id).includes(AN(e.art))?AN(e.art):printArt(e);
 async function saveArtmap(){localStorage.setItem('ygo-artmap',JSON.stringify(ARTMAP));if(SETTINGS_OK!==false){const {error}=await sb.from('settings').upsert({key:'artmap',value:ARTMAP,upd:Date.now()});if(error)toast('Artwork nur auf diesem Gerät gespeichert')}}
 const thumbImg=(id,cls='thumb')=>`<img class="${cls}" src="${thumbUrl(id)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">`;
 const artUrl=id=>`https://images.ygoprodeck.com/images/cards_cropped/${+id}.jpg`;
@@ -374,7 +375,7 @@ function drawLoc(force){
     set:(a,b)=>(a[0].s||'~').localeCompare(b[0].s||'~')||cname(a[0]).localeCompare(cname(b[0]),'de'),frame:(a,b)=>FR.indexOf((card(a[0].id)?.f||'?')[0])-FR.indexOf((card(b[0].id)?.f||'?')[0])||cname(a[0]).localeCompare(cname(b[0]),'de')};
   const order=cs.map((e,i)=>[e,i]).filter(([e])=>(!q||lhit(e,q))&&(!lF.nv||(e.id&&!e.s))).sort(LS[lF.s]||LS.name);
   t.innerHTML=cs.length?`<table class="lt"><thead><tr><th>Anz.</th><th>Karte</th><th>Version (Set · Rarität)</th><th class="num">Preis/Stk</th><th class="num">Summe</th><th></th></tr></thead><tbody>${(lF.g?grouped(order):order.map(x=>({row:x}))).map(o=>o.h?o.h:(([e,i])=>`<tr data-i="${i}"${LASTADD&&LASTADD.loc===curLoc&&sameV(e,LASTADD.n)?' class="just"':''}>
-  <td><input class="q" type="number" ${isDeck(curLoc)?'min="1" max="3"':'min="0"'} inputmode="numeric" value="${esc(e.q)}" data-f="q" aria-label="Anzahl"></td><td><span class="cn">${e.id?(artsOf(e.id).length>1?`<button type="button" class="artb" data-a="art" title="Alt Art wählen">${thumbImg(artId(e))}<b>AA</b></button>`:thumbImg(artId(e))):''}${cellName(e)}</span>${e.pr?prodInh(e):''}</td>
+  <td><input class="q" type="number" ${isDeck(curLoc)?'min="1" max="3"':'min="0"'} inputmode="numeric" value="${esc(e.q)}" data-f="q" aria-label="Anzahl"></td><td><span class="cn">${e.id?`<button type="button" class="artb" data-a="art" title="Artwork wählen oder hochladen">${thumbImg(artId(e))}${artsOf(e.id).length>1?'<b>AA</b>':''}</button>`:''}${cellName(e)}</span>${e.pr?prodInh(e):''}</td>
   <td>${e.id?verSel(e):''}${lcSel(e)}</td>
   <td class="num"><input class="pr" inputmode="decimal" value="${e.p!=null?esc(String(e.p).replace('.',',')):''}" placeholder="${esc(unit({...e,p:null}).toFixed(2).replace('.',','))}" data-f="p" aria-label="Eigener Preis"></td>
   <td class="num eur">${esc(eur(unit(e)*e.q))}</td><td class="num">${e.id||e.pr||e.z?'':'<button type="button" class="sm rw" data-a="map">Zuordnen</button>'}${isDeck(curLoc)&&(e.id)?`<button type="button" class="sm ghost rw sdb${e.sd?' on':''}" data-a="sd" title="${e.sd?'Zurück ins Main/Extra Deck':'Ins Side Deck'}">${e.sd?'↩ Main':'Side'}</button>`:''}${isDeck(curLoc)?'':'<button type="button" class="sm ghost rw" data-a="mv" aria-label="Verschieben">Verschieben</button>'}<button type="button" class="sm ghost rw" data-a="rm" aria-label="Entfernen">✕</button></td></tr>`)(o.row)).join('')}</tbody></table>
@@ -431,14 +432,24 @@ document.addEventListener('click',e=>{
   if(b.dataset.a==='art'){artDlg(i);return}
   if(b.dataset.a==='rm')editCards(curLoc,cs=>cs.splice(i,1)),drawLoc(true);else if(b.dataset.a==='map')mapDlg(curLoc,i);else moveDlg(curLoc,i);
 });
-function artDlg(i){const x=locCards(curLoc)[i];if(!x?.id)return;const L=artsOf(x.id),cur=artId(x),code=x.s;
+function artDlg(i){const x=locCards(curLoc)[i];if(!x?.id)return;const L=artsOf(x.id),cur=artId(x),code=x.s,main=+(ALT[x.id]||x.id);
   openDlg(`<h2>Artwork wählen</h2><p class="mut" style="margin:0">${esc(cname(x))}${code?` · ${esc(code)}`:''}</p>
-  <div class="arts artsel">${L.map((a,k)=>`<button type="button" class="art${a===cur?' on':''}" data-art="${a}"><img src="${thumbUrl(a)}" alt="" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"><span>${k?'Alternatives Artwork'+(L.length>2?' '+k:''):'Original'}</span></button>`).join('')}</div>
+  <div class="arts artsel">${L.map((a,k)=>`<div class="artw"><button type="button" class="art${a===cur?' on':''}" data-art="${a}"><img src="${thumbUrl(a)}" alt="" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"><span>${!k?'Original':/^ca-/.test(a)?'Eigenes Artwork':'Alternatives Artwork'}</span></button>${/^ca-/.test(a)?`<button type="button" class="artdel" data-del="${a}" title="Eigenes Artwork löschen">✕</button>`:''}</div>`).join('')}
+  <label class="art artup"><input type="file" accept="image/*" id="artfile" hidden><span class="plus">＋</span><span>Eigenes Artwork hochladen</span></label></div>
   ${code?`<label class="row" style="gap:8px;font-size:15px"><input type="checkbox" id="artall" checked style="width:auto">Für alle Karten mit ${esc(code)} merken (gilt für alle Listen und Nutzer)</label><p class="mut" style="margin:0;font-size:13px">Ohne Haken gilt die Wahl nur für diese Zeile, z. B. wenn ein Set beide Artworks enthält.</p>`:''}
   <div class="row"><span class="sp"></span><button value="x" formnovalidate>Abbrechen</button></div>`,null);
-  for(const bb of document.querySelectorAll('#dlgf [data-art]'))bb.onclick=()=>{const a=+bb.dataset.art,all=code&&$('#artall')?.checked;$('#dlg').close();
-    if(all){if(a===+(ALT[x.id]||x.id))delete ARTMAP[code];else ARTMAP[code]=a;saveArtmap()}
-    editCards(curLoc,cs=>{const c=cs[i];if(!c)return;if(all||a===printArt(c))delete c.art;else c.art=a});drawLoc(true)}}
+  const choose=a=>{const all=code&&$('#artall')?.checked;$('#dlg').close();
+    if(all){if(a===main)delete ARTMAP[code];else ARTMAP[code]=a;saveArtmap()}
+    const wasNew=LASTADD&&LASTADD.loc===curLoc&&sameV(x,LASTADD.n);editCards(curLoc,cs=>{const c=cs[i];if(!c)return;if(all||a===printArt(c))delete c.art;else c.art=a;if(wasNew){LASTADD.n={...LASTADD.n};if(c.art)LASTADD.n.art=c.art;else delete LASTADD.n.art}});drawLoc(true)};
+  for(const bb of document.querySelectorAll('#dlgf [data-art]'))bb.onclick=()=>choose(AN(bb.dataset.art));
+  for(const bb of document.querySelectorAll('#dlgf [data-del]'))bb.onclick=async()=>{const k=bb.dataset.del;if(!confirm('Eigenes Artwork löschen?'))return;delete CUST[k];localStorage.setItem('ygo-cust',JSON.stringify(CUST));
+    for(const [c,v] of Object.entries(ARTMAP))if(v===k)delete ARTMAP[c];saveArtmap();if(SETTINGS_OK!==false)await sb.from('settings').delete().eq('key',k);$('#dlg').close();drawLoc(true);toast('Artwork gelöscht')};
+  $('#artfile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const img=await shrinkImg(f);const k='ca-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+    CUST[k]={id:main,img};localStorage.setItem('ygo-cust',JSON.stringify(CUST));
+    if(SETTINGS_OK!==false){const {error}=await sb.from('settings').upsert({key:k,value:CUST[k],upd:Date.now()});if(error)toast('Artwork nur auf diesem Gerät gespeichert')}
+    choose(k);toast('Eigenes Artwork gespeichert')}catch(err){toast('Bild konnte nicht gelesen werden')}}}
+function shrinkImg(f){return new Promise((ok,no)=>{const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{const W=240,H=350,cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d');
+  const r=Math.max(W/im.width,H/im.height),w=im.width*r,h=im.height*r;g.drawImage(im,(W-w)/2,(H-h)/2,w,h);URL.revokeObjectURL(u);ok(cv.toDataURL('image/jpeg',.82))};im.onerror=()=>{URL.revokeObjectURL(u);no()};im.src=u})}
 function moveDlg(from,i){
   const e=locCards(from)[i];if(!e)return;const others=[...LOCS.entries()].filter(([id])=>id!==from).sort((a,b)=>a[1].name.localeCompare(b[1].name,'de'));
   if(!others.length){toast('Lege zuerst eine zweite Liste an');return}
@@ -591,7 +602,7 @@ function accDlg(first){openDlg(`<h2>${first?'Wie möchtest du heißen?':'Konto'}
   async f=>{const {data,error}=await sb.auth.updateUser({data:{username:f.un.value.trim()}});if(error){toast('Fehler: '+error.message);return}if(data?.user)SESSION={...SESSION,user:data.user};setRole(ROLE);lastPres='';trackPres();toast('Benutzername gespeichert')});
   if(first)$('#dlgf').querySelector('button[value=x]').addEventListener('click',()=>localStorage.setItem('ygo-unskip','1'));
   if(!first){$('#pwc').onclick=()=>{$('#dlg').close();pwDlg()};$('#out').onclick=async()=>{await sb.auth.signOut();location.reload()}}}
-async function loadSettings(){const {data,error}=await sb.from('settings').select('*');SETTINGS_OK=!error;if(error)return;const ko=(data||[]).find(x=>x.key==='korder')?.value;if(Array.isArray(ko)){KORDER=ko;localStorage.setItem('ygo-korder',JSON.stringify(ko))}const kb=(data||[]).find(x=>x.key==='kbase')?.value;if(kb){KB=kb;localStorage.setItem('ygo-kbase',JSON.stringify(kb))}const k=(data||[]).find(x=>x.key==='kinds');setKinds(k?.value);ART=(data||[]).find(x=>x.key==='art')?.value||{};ALIAS=(data||[]).find(x=>x.key==='alias')?.value||{};FZ=null;const am=(data||[]).find(x=>x.key==='artmap')?.value;if(am){ARTMAP=am;localStorage.setItem('ygo-artmap',JSON.stringify(am))}const aj=(data||[]).find(x=>x.key==='adj')?.value;if(aj){ADJ=mergeAdj(aj);localStorage.setItem('ygo-adj',JSON.stringify(ADJ))}const h=route();setArt(h.startsWith('ort-')?h.slice(4):null)}
+async function loadSettings(){const {data,error}=await sb.from('settings').select('*');SETTINGS_OK=!error;if(error)return;const ko=(data||[]).find(x=>x.key==='korder')?.value;if(Array.isArray(ko)){KORDER=ko;localStorage.setItem('ygo-korder',JSON.stringify(ko))}const kb=(data||[]).find(x=>x.key==='kbase')?.value;if(kb){KB=kb;localStorage.setItem('ygo-kbase',JSON.stringify(kb))}const k=(data||[]).find(x=>x.key==='kinds');setKinds(k?.value);ART=(data||[]).find(x=>x.key==='art')?.value||{};ALIAS=(data||[]).find(x=>x.key==='alias')?.value||{};FZ=null;CUST={};for(const x of data||[])if(/^ca-/.test(x.key)&&x.value?.img)CUST[x.key]=x.value;localStorage.setItem('ygo-cust',JSON.stringify(CUST));const am=(data||[]).find(x=>x.key==='artmap')?.value;if(am){ARTMAP=am;localStorage.setItem('ygo-artmap',JSON.stringify(am))}const aj=(data||[]).find(x=>x.key==='adj')?.value;if(aj){ADJ=mergeAdj(aj);localStorage.setItem('ygo-adj',JSON.stringify(ADJ))}const h=route();setArt(h.startsWith('ort-')?h.slice(4):null)}
 async function saveKinds(list){const {error}=await sb.from('settings').upsert({key:'kinds',value:list,upd:Date.now()});if(error){toast('Speichern fehlgeschlagen: '+error.message);return false}setKinds(list);rerender();return true}
 function adjDlg(){
   const row=(g,[k,n])=>`<tr><td><span class="cn">${g==='l'?flag(k):condB(k)}&nbsp; <span class="mut">${esc(n)}</span></span></td><td class="num"><input class="pr" type="number" step="1" min="-100" max="100" data-g="${g}" data-k="${k}" value="${ADJ[g]?.[k]??0}"${canWrite?'':' disabled'}> %</td></tr>`;
