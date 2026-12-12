@@ -199,10 +199,14 @@ print(f'{len(cards)} Karten, {sum(map(len, out.values()))} Drucke, {len(prods)} 
 # ---- Overframe-Artworks von Yugipedia (nur im GitHub-Build, YGO_OF=1): je Karte und Set ein Bild als Alt Art
 def overframe_art():
     import urllib.parse
-    UA = {'User-Agent': 'ygo-collection-build/1.0 (https://ygo-collection.github.io)'}
+    UA = {'User-Agent': 'ygo-collection-build/1.0'}
     def api(p):
         u = 'https://yugipedia.com/api.php?' + urllib.parse.urlencode({**p, 'format': 'json'})
-        return json.load(urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=40))
+        for k in range(3):
+            try: return json.load(urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=40))
+            except urllib.error.HTTPError as e:
+                print('Yugipedia-API', e.code, p.get('prop')); time.sleep(5 * (k + 1))
+        raise RuntimeError('Yugipedia-API nicht erreichbar')
     want = {}  # Kartenname -> (id, {Set-Prefix})
     for c in en:
         pre = {s['set_code'].split('-')[0] for s in c.get('card_sets') or [] if s['set_code'] in OVF}
