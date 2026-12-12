@@ -233,7 +233,7 @@ def overframe_art():
     fl, res = list(files), {}
     os.makedirs(os.path.join(OUT, 'of'), exist_ok=True)
     for i in range(0, len(fl), 40):
-        r = api({'action': 'query', 'titles': '|'.join(fl[i:i + 40]), 'prop': 'imageinfo', 'iiprop': 'url', 'iiurlwidth': 420})
+        r = api({'action': 'query', 'titles': '|'.join(fl[i:i + 40]), 'prop': 'imageinfo', 'iiprop': 'url'})
         back = {x['to']: x['from'] for x in r['query'].get('normalized', [])}
         for pg in r['query']['pages'].values():
             info = (pg.get('imageinfo') or [{}])[0]; url = info.get('thumburl') or info.get('url')
@@ -245,7 +245,7 @@ def overframe_art():
                 data = urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=40).read()
                 open(os.path.join(OUT, 'of', fn), 'wb').write(data)
                 res[f'ca-of-{cid}-{pf}'] = {'id': cid, 'img': 'data/of/' + fn, 't': 'Overframe (' + pf + ')'}
-            except Exception as e: print('Overframe-Bild fehlgeschlagen', key, e)
+            except Exception as e: print('Overframe-Bild fehlgeschlagen', key, url, e)
     return res
 ofa = {}
 if os.environ.get('YGO_OF') == '1':
