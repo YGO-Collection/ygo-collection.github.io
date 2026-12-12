@@ -26,7 +26,7 @@ jobs:
         env:
           YGO_OF: '1'
       - name: App-Dateien kopieren
-        run: cp -r index.html style.css app.js fuzzy.js config.js sw.js manifest.webmanifest icon-*.png vendor _site/
+        run: cp -r index.html style.css app.js fuzzy.js i18n.js i18n-dict.js config.js sw.js manifest.webmanifest icon-*.png vendor _site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

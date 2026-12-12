@@ -21,7 +21,14 @@ def get(url):
 YGO = 'https://db.ygoprodeck.com/api/v7/cardinfo.php'
 CM = 'https://downloads.s3.cardmarket.com/productCatalog/'
 en = get(YGO)['data']; time.sleep(1)
-de = {c['id']: c['name'] for c in get(YGO + '?language=de')['data']}
+LOC = {}  # weitere Sprachen fuer Kartennamen und -texte (YGOPRODeck liefert de, fr, it, pt)
+for lg in ('de', 'fr', 'it', 'pt'):
+    try: LOC[lg] = get(YGO + '?language=' + lg)['data']
+    except SystemExit:
+        if lg == 'de': raise
+        LOC[lg] = []
+    time.sleep(1)
+de = {c['id']: c['name'] for c in LOC['de']}
 pgj = get(CM + 'priceGuide/price_guide_3.json')
 pg = {p['idProduct']: p for p in pgj['priceGuides']}
 ps = get(CM + 'productList/products_singles_3.json')['products']
@@ -171,6 +178,10 @@ os.makedirs(OUT, exist_ok=True)
 stand = pgj.get('createdAt', '')[:10]
 json.dump({'v': stand, 'cards': cards, 'alt': alt}, open(os.path.join(OUT, 'cards.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
 json.dump({'v': stand, 't': texts}, open(os.path.join(OUT, 'texts.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
+for lg, data in LOC.items():
+    if not data: continue
+    json.dump({'v': stand, 't': {c['id']: c.get('desc', '') for c in data if c.get('desc')}}, open(os.path.join(OUT, f'texts-{lg}.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
+    if lg != 'de': json.dump({'v': stand, 'n': {c['id']: c['name'] for c in data}}, open(os.path.join(OUT, f'names-{lg}.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
 json.dump({'v': stand, 'sets': setnames, 'p': out}, open(os.path.join(OUT, 'prints.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
 # ---- products.json: versiegelte Produkte [idProduct, Name, Kategorie, Preistrend]
 CAT = {'Yugioh Booster':'Booster','Yugioh Display':'Display','Yugioh Structure Deck':'Structure Deck','Yugioh Special Edition':'Special Edition','Yugioh Promo Products':'Promo','Yugioh Starter Deck':'Starter Deck','Yugioh Collector Tins':'Tin','Yugioh Lot':'Lot','Yugioh Event Tickets':'Event-Ticket'}

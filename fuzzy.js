@@ -43,7 +43,7 @@ function make(CARDS,ALIAS){// CARDS: [[id,en,de],...], ALIAS: {norm: id}
     const cnt=new Map();
     first.forEach(c=>{if(c[0]&&sure(c)){const e=E.find(x=>x.id===c[0].id);if(e)for(const t of new Set(e.toks))if(t.length>2)cnt.set(t,(cnt.get(t)||0)+1)}});
     const ctx=new Set([...cnt].filter(([t,n])=>n>=2).map(([t])=>t));
-    return lines.map((l,i)=>{const c=ctx.size?candidates(l.name,ctx):first[i];return {...l,cands:c,sure:sure(c)}})}
+    return lines.map((l,i)=>{if(l.pid)return {...l,cands:[{id:l.pid,s:1,src:'id'}],sure:true};const c=ctx.size?candidates(l.name,ctx):first[i];return {...l,cands:c,sure:sure(c)}})}
   function sure(c){if(!c.length)return false;if(c[0].src)return true;const a=c[0].s,b=c[1]?.s||0;return a>=.97&&a-b>=.06||a>=.9&&a-b>=.12||a>=.84&&a-b>=.2}
   return {candidates,matchList,norm}}
 // Zeilen wie "3x Name", "Name x3", "3 Name" oder Anzahl in eigener Spalte
@@ -55,29 +55,57 @@ function parseRows(rows){
       if((m=c.match(/^(\d{1,2})\s*[x×]\s*(.+)$/i))){q=+m[1];name=m[2];break}
       if((m=c.match(/^(.+?)\s*[x×]\s*(\d{1,2})$/i))&&/[a-zäöü]/i.test(m[1])){q=+m[2];name=m[1];break}
       if((m=c.match(/^(\d{1,2})\s+([^\d].+)$/))){q=+m[1];name=m[2];break}}
-    if(!name){const num=cells.find(c=>/^\d{1,2}$/.test(c)),txt=cells.find(c=>/[a-zäöü]{2}/i.test(c)&&!/^[\d.,\s€]+$/.test(c));if(txt){name=txt;q=num?+num:1}}
+    if(!name){const num=cells.find(c=>/^\d{1,2}\s*[x×]?$/i.test(c)),txt=cells.find(c=>/[a-zäöü]{2}/i.test(c)&&!/^[\d.,\s€]+$/.test(c));if(txt){name=txt;q=num?parseInt(num):1}}
     if(!name)continue;name=name.trim();
     if(/^(karte|karten|name|card|cards|gesamt|summe|total|anzahl|wert.*)$/i.test(name))continue;
     if(q===0)continue;out.push({q:q||1,name})}
   return out}
-// Minimaler XLSX-Leser (ohne Bibliothek): ZIP entpacken, erstes Tabellenblatt lesen
-async function readXlsx(buf){
+// Minimaler ZIP-Leser (Office-Dateien sind ZIP-Archive mit XML)
+async function unzip(buf){
   const u=new Uint8Array(buf),dv=new DataView(buf);const files={};
-  let e=u.length-22;while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw new Error('Keine gültige Excel-Datei');
+  let e=u.length-22;while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw new Error('Keine gültige Office-Datei');
   let p=dv.getUint32(e+16,true);const n=dv.getUint16(e+10,true);
   for(let i=0;i<n;i++){const meth=dv.getUint16(p+10,true),csz=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),off=dv.getUint32(p+42,true);
     const name=new TextDecoder().decode(u.subarray(p+46,p+46+nl));files[name]={meth,csz,off};p+=46+nl+xl+cl}
   const get=async name=>{const f=files[name];if(!f)return null;const lnl=dv.getUint16(f.off+26,true),lxl=dv.getUint16(f.off+28,true),st=f.off+30+lnl+lxl,data=u.subarray(st,st+f.csz);
     if(f.meth===0)return new TextDecoder().decode(data);
     const ds=new DecompressionStream('deflate-raw');const out=await new Response(new Blob([data]).stream().pipeThrough(ds)).arrayBuffer();return new TextDecoder().decode(out)};
-  const dp=G.DOMParser?new DOMParser():null;if(!dp)throw new Error('kein DOMParser');
-  const ss=[];const sx=await get('xl/sharedStrings.xml');if(sx){const d=dp.parseFromString(sx,'application/xml');for(const si of d.getElementsByTagName('si'))ss.push([...si.getElementsByTagName('t')].map(t=>t.textContent).join(''))}
-  let sheet='xl/worksheets/sheet1.xml';if(!files[sheet])sheet=Object.keys(files).find(k=>/^xl\/worksheets\/sheet\d+\.xml$/.test(k));
-  const d=dp.parseFromString(await get(sheet),'application/xml');const rows=[];
-  for(const r of d.getElementsByTagName('row')){const row=[];for(const c of r.getElementsByTagName('c')){const ref=c.getAttribute('r')||'';const col=ref.replace(/\d+/g,'').split('').reduce((a,ch)=>a*26+ch.charCodeAt(0)-64,0)-1;const t=c.getAttribute('t');const v=c.getElementsByTagName('v')[0]?.textContent;
-    let val=t==='s'?ss[+v]:t==='inlineStr'?[...c.getElementsByTagName('t')].map(x=>x.textContent).join(''):v;row[col<0?row.length:col]=val}rows.push(row)}
+  return {names:Object.keys(files),get}}
+const xml=t=>new DOMParser().parseFromString(t,'application/xml');
+const byTag=(n,t)=>[...n.getElementsByTagName(t)];
+// Excel (.xlsx/.xlsm/.xltx): alle Tabellenblätter
+async function readXlsx(buf){const z=await unzip(buf);
+  const ss=[];const sx=await z.get('xl/sharedStrings.xml');if(sx){for(const si of byTag(xml(sx),'si'))ss.push(byTag(si,'t').map(t=>t.textContent).join(''))}
+  const sheets=z.names.filter(k=>/^xl\/worksheets\/sheet\d+\.xml$/.test(k)).sort((a,b)=>parseInt(a.match(/\d+/))-parseInt(b.match(/\d+/)));if(!sheets.length)throw new Error('Kein Tabellenblatt gefunden');
+  const rows=[];
+  for(const sh of sheets){const d=xml(await z.get(sh));
+  for(const r of byTag(d,'row')){const row=[];for(const c of byTag(r,'c')){const ref=c.getAttribute('r')||'';const col=ref.replace(/\d+/g,'').split('').reduce((a,ch)=>a*26+ch.charCodeAt(0)-64,0)-1;const t=c.getAttribute('t');const v=c.getElementsByTagName('v')[0]?.textContent;
+    let val=t==='s'?ss[+v]:t==='inlineStr'?byTag(c,'t').map(x=>x.textContent).join(''):v;row[col<0?row.length:col]=val}rows.push(row)}}
   return rows}
+// Word (.docx/.docm/.dotx): Tabellenzeilen als Zellen, sonst jeder Absatz eine Zeile
+async function readDocx(buf){const z=await unzip(buf);const t=await z.get('word/document.xml');if(!t)throw new Error('Kein Word-Dokument');
+  const d=xml(t),rows=[];const ptxt=p=>byTag(p,'w:t').map(x=>x.textContent).join('');
+  const walk=n=>{for(const c of n.children){if(c.tagName==='w:tbl'){for(const tr of byTag(c,'w:tr'))rows.push(byTag(tr,'w:tc').map(tc=>byTag(tc,'w:p').map(ptxt).join(' ')))}else if(c.tagName==='w:p'){for(const part of ptxt(c).split(/\t/))rows.push([part])}else walk(c)}};
+  walk(d.documentElement);return rows}
+// PowerPoint (.pptx/.pptm/.potx/.ppsx): Text aller Folien, Tabellen zeilenweise
+async function readPptx(buf){const z=await unzip(buf);const sl=z.names.filter(k=>/^ppt\/slides\/slide\d+\.xml$/.test(k)).sort((a,b)=>parseInt(a.match(/\d+/))-parseInt(b.match(/\d+/)));
+  if(!sl.length)throw new Error('Keine Folien gefunden');const rows=[];const ptxt=p=>byTag(p,'a:t').map(x=>x.textContent).join('');
+  for(const s of sl){const d=xml(await z.get(s));const inTbl=new Set();
+    for(const tr of byTag(d,'a:tr')){rows.push(byTag(tr,'a:tc').map(tc=>byTag(tc,'a:p').map(ptxt).join(' ')));for(const p of byTag(tr,'a:p'))inTbl.add(p)}
+    for(const p of byTag(d,'a:p'))if(!inTbl.has(p))rows.push([ptxt(p)])}
+  return rows}
+// Alte Word/PowerPoint-Dateien (.doc/.ppt): Text grob aus der Binärdatei holen
+function readLegacy(buf){const u=new Uint8Array(buf),out=[];let cur='';
+  const flush=()=>{if(cur.trim().length>=3)out.push(...cur.split(/[\r\n\x0b\x07]+/));cur=''};
+  for(let i=0;i+1<u.length;i+=2){const c=u[i]|u[i+1]<<8;if(c===13||c===10||c===11||c===7)cur+='\n';else if(c>=32&&c<0x2000||c>=0x2010&&c<0x2030||c===0x20ac)cur+=String.fromCharCode(c);else flush()}flush();
+  let a='';for(const b of u){if(b===13||b===10)a+='\n';else if(b>=32&&b<127||[0xe4,0xf6,0xfc,0xc4,0xd6,0xdc,0xdf].includes(b))a+=String.fromCharCode(b);else{if(a.trim().length>=6)out.push(...a.split('\n'));a=''}}
+  for(let i=out.length-2;i>=0;i--)if(/^\s*\d{1,2}\s*[x×]?\s*$/i.test(out[i])&&out[i+1]?.trim())out.splice(i,2,out[i].trim()+' '+out[i+1].trim());
+  const seen=new Set();return out.map(x=>x.trim()).filter(x=>x.length>2&&x.length<90&&/[a-z]{3}/i.test(x)&&!/[\\{}<>@]|^[A-Z][a-z]+ [A-Z][a-z]+ Font|Times New Roman|Calibri|Arial|Normal|Microsoft|Default|Heading|Überschrift|Standard/.test(x)&&!seen.has(x)&&seen.add(x)).map(x=>[x])}
+// RTF: Steuerwörter entfernen
+function readRtf(t){t=t.replace(/\\'([0-9a-f]{2})/gi,(m,h)=>String.fromCharCode(parseInt(h,16))).replace(/\\u(-?\d+)\??/g,(m,n)=>String.fromCharCode(+n<0?+n+65536:+n));
+  t=t.replace(/\{\\\*[^{}]*\}/g,'').replace(/\\(par|line|row|cell)\b ?/g,m=>/cell/.test(m)?'\t':'\n').replace(/\\[a-z]+-?\d* ?/gi,'').replace(/[{}]/g,'');
+  return t.split(/\n/).map(l=>l.split('\t'))}
 function readCsv(text){return text.split(/\r?\n/).map(l=>l.split(/[;,\t]/))}
-G.YGOImport={make,parseRows,readXlsx,readCsv,norm};
+G.YGOImport={make,parseRows,readXlsx,readDocx,readPptx,readLegacy,readRtf,readCsv,norm};
 if(typeof module!=='undefined')module.exports=G.YGOImport;
 })(typeof window!=='undefined'?window:globalThis);
