@@ -671,7 +671,7 @@ function againPop(name,q,more){let el=$('#again');clearTimeout(againPop.t);if(!n
   draw(q);place();arm()}
 window.addEventListener('hashchange',()=>againPop());
 function autocomplete(inp,ul,pick,xtra){
-  let res=[],sel=0;const show=()=>{ul.classList.toggle('hide',!res.length);ul.innerHTML=res.map((c,i)=>c.kind==='p'?`<li data-i="${i}" class="${i===sel?'on':''}"><span class="pico">📦</span><span>${esc(c.p[1])}<small class="mut" style="display:block;font-size:13px">Produkt · ${esc(c.p[2])}</small></span><span class="num eur">${c.p[3]!=null?esc(eur(c.p[3])):'kein Preis'}</span></li>`:c.kind==='z'?`<li data-i="${i}" class="${i===sel?'on':''}"><span class="pico">＋</span><span>„${esc(c.n)}“ als Zubehör hinzufügen<small class="mut" style="display:block;font-size:13px">z. B. Playmat, Sleeves, Deckbox, Münzen, Würfel – Preis trägst du selbst ein</small></span></li>`:`<li data-i="${i}" data-cid="${+c.id}" class="${i===sel?'on':''}${c.alt?' altr':''}">${thumbImg(c.art||c.id)}<i class="fr fr-${esc(c.f)}"></i><span>${esc(c.en)}${c.alt?`<small class="mut" style="display:block;font-size:13px">Alternatives Artwork${c.alt>1||c.altn>2?' '+c.alt:''}</small>`:c.de?`<small class="mut" style="display:block;font-size:13px">${esc(c.de)}</small>`:''}</span><span class="num eur">${esc(eur(mkt(c.id)))}</span></li>`).join('')};
+  let res=[],sel=0;const show=()=>{ul.classList.toggle('hide',!res.length);ul.innerHTML=res.map((c,i)=>c.kind==='p'?`<li data-i="${i}" class="${i===sel?'on':''}"><span class="pico">📦</span><span>${esc(c.p[1])}<small class="mut" style="display:block;font-size:13px">Produkt · ${esc(c.p[2])}</small></span><span class="num eur">${c.p[3]!=null?esc(eur(c.p[3])):'kein Preis'}</span></li>`:c.kind==='z'?`<li data-i="${i}" class="${i===sel?'on':''}"><span class="pico">＋</span><span>„${esc(c.n)}“ als Zubehör hinzufügen<small class="mut" style="display:block;font-size:13px">z. B. Playmat, Sleeves, Deckbox, Münzen, Würfel – Preis trägst du selbst ein</small></span></li>`:`<li data-i="${i}" data-cid="${+c.id}" class="${i===sel?'on':''}${c.alt?' altr':''}">${thumbImg(c.art||c.id)}<i class="fr fr-${esc(c.f)}"></i><span>${banB(card(c.id))}${esc(c.en)}${c.alt?`<small class="mut" style="display:block;font-size:13px">Alternatives Artwork${c.alt>1||c.altn>2?' '+c.alt:''}</small>`:c.de?`<small class="mut" style="display:block;font-size:13px">${esc(c.de)}</small>`:''}</span><span class="num eur">${esc(eur(mkt(c.id)))}</span></li>`).join('')};
   inp.oninput=()=>{res=search(inp.value);if(xtra){const v=inp.value.trim();res=[...res,...psearch(v).map(p=>({kind:'p',p}))];if(v.length>=2)res.push({kind:'z',n:v})}sel=0;show()};
   inp.onkeydown=e=>{if(e.key==='ArrowDown'){sel=Math.min(sel+1,res.length-1);show();e.preventDefault()}else if(e.key==='ArrowUp'){sel=Math.max(sel-1,0);show();e.preventDefault()}else if(e.key==='Enter'&&res[sel]){e.preventDefault();pick(res[sel]);inp.value='';res=[];show()}else if(e.key==='Escape'){res=[];show()}};
   ul.onmousedown=e=>{const li=e.target.closest('li');if(li){e.preventDefault();pick(res[+li.dataset.i]);inp.value='';res=[];show();inp.focus()}};
@@ -1077,3 +1077,23 @@ async function runExport(id,kind,o){const D=reportData(id,o),base='Preisübersic
 window._reportData=reportData;window._toXlsx=toXlsx;
 })();
 }
+
+/* Erklärtext für jeden Schalter (erscheint beim Darüberfahren) */
+const TIPS={oc:'Sucht nicht nur in Listennamen, sondern auch in den Karten darin',og:'Listen nach ihrem Tag (Deck, Binder, Kiste …) in Abschnitte gliedern',
+  lsd:'Neu hinzugefügte Karten landen im Side Deck statt im Main/Extra Deck',lnv:'Zeigt nur Karten, bei denen noch kein Set-Code und keine Rarität gewählt ist',
+  ljump:'Nach dem Hinzufügen automatisch zur neuen Karte scrollen',tcon:'Prüft das Deck nach den Regeln des gewählten Formats (Deckgröße, Banlist, Punkte)',
+  lend:'Die Karte wird nur verliehen: Sie merkt sich, woher sie kommt, und lässt sich mit einem Klick zurückgeben',bad:'Nicht erkannte Zeilen werden als eigene Einträge ohne Kartenzuordnung übernommen',
+  sany:'Eine Karte zählt als vorhanden, egal aus welchem Set deine Version stammt',adj:'Preise im Export mit deinen Abschlägen für Zustand und Sprache berechnen',own:'Selbst eingetragene Preise werden nicht mit dem Prozentsatz verrechnet',
+  's:chart':'Zeigt oben die Kurve des Sammlungswerts über die Zeit','s:est':'Zeichnet vor dem ersten gespeicherten Tag eine geschätzte Linie aus Cardmarket-Durchschnitten',
+  's:delta':'Zeigt oben, wie sich der Wert seit gestern verändert hat','s:locnames':'Kartennamen und Kartentexte in der App-Sprache, sonst Englisch',
+  's:thumbs':'Kleine Kartenbilder in den Listen; ein Klick darauf öffnet die Artwork-Auswahl','s:tip':'Großes Kartenbild mit Kartentext, wenn die Maus über einem Kartennamen ist',
+  's:again':'Nach dem Hinzufügen erscheint kurz ein Knopf für eine weitere Kopie','s:just':'Die zuletzt hinzugefügte Karte wird farbig markiert',
+  's:jump':'Nach dem Hinzufügen automatisch zur neuen Karte scrollen','s:kp':'Zusätzliche Spalte, in der du eintragen kannst, was du pro Karte bezahlt hast',
+  's:bg':'Zeigt die gewählten Artworks als Hintergrund im Deck','s:pres':'Zeigt oben an, wer gerade dieselbe Liste geöffnet hat',
+  's:ban':'Markiert Karten mit ihrem Banlist-Status oder ihren Genesys-Punkten','s:dcheck':'Bietet in jedem Deck den Turnier-Check an (Format pro Deck wählbar)',
+  's:ov-alarm':'Hinweis in der Übersicht, wenn sich Kartenpreise stark verändert haben','s:ov-invest':'Zeigt in der Übersicht Kaufpreis und Gewinn deiner Sammlung',
+  's:ov-kinds':'Zeigt den Wert je Tag (Deck, Binder, Kiste …)','s:ov-lists':'Zeigt deine wertvollsten Listen','s:ov-top':'Zeigt deine wertvollsten Karten',
+  's:ov-moves':'Zeigt Karten mit den größten Preisänderungen','s:nav-suche':'Reiter „Kartensuche“ im Menü anzeigen','s:nav-aus':'Reiter „Auswertungen“ im Menü anzeigen','s:nav-hilfe':'Reiter „Hilfe“ im Menü anzeigen'};
+function tipBoxes(root){for(const i of (root.querySelectorAll?root:document).querySelectorAll('input[type=checkbox]')){const k=i.id||i.name||(i.dataset.show?'s:'+i.dataset.show:'');const t=TIPS[k]||TIPS['s:'+k];const l=i.closest('label')||i;
+  if(i.dataset.tip)continue;i.dataset.tip=1;const tx=t||l.title||l.textContent.trim();if(tx){l.title=tx;i.title=tx}}}
+new MutationObserver(()=>tipBoxes(document)).observe(document.documentElement,{childList:true,subtree:true});
