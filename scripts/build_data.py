@@ -127,6 +127,21 @@ for c in en:
         for p in sorted(prods):
             if p not in used: rows.append([lst[0]['set_code'], 'Weitere Cardmarket-Version', sidx[sn], p, price(p), 1])
     if rows: out[c['id']] = rows
+# Extended-Art-/Overframe-Karten (Liste aus Yugipedia, scripts/overframe.json):
+# bei genau 3 Cardmarket-Versionen nach Preis Ultra Rare < Ultra Rare (Overframe) < Starlight Rare (Overframe)
+# (YGOPRODeck kennt die Overframe-UR nicht oder nennt sie Secret Rare), sonst UR/StR als Overframe markieren
+try: OVF = set(json.load(open(os.path.join(os.path.dirname(__file__), 'overframe.json')))['codes'])
+except Exception: OVF = set()
+for rows in out.values():
+    for code in {r[0] for r in rows} & OVF:
+        rs = [r for r in rows if r[0] == code and r[3]]
+        if len(rs) == 3 and all(r[4] is not None for r in rs):
+            rs.sort(key=lambda r: r[4])
+            for r, n in zip(rs, ('Ultra Rare', 'Ultra Rare (Overframe)', 'Starlight Rare (Overframe)')):
+                if r[1] != n: r[1] = n; r[5] = 1
+        else:
+            for r in rows:
+                if r[0] == code and r[1] in ('Ultra Rare', 'Starlight Rare'): r[1] += ' (Overframe)'
 # Weitere Versionen in normalen Booster-Sets sind fast immer die Sneak-Peek-Promo (SP1):
 # bis vor Chaos Origins Ultra Rare, ab Chaos Origins (2026-07-02) Secret Rare
 xcnt = collections.Counter(r[2] for rows in out.values() for r in rows if r[1] == 'Weitere Cardmarket-Version')

@@ -38,7 +38,7 @@ async function loadCards(){
   $('#prog').classList.add('hide');render();
   fetch('data/avg.json',{cache:'no-cache'}).then(r=>r.json()).then(j=>{AVG=j.a||{};drawChart()}).catch(()=>{});
   fetch('data/products.json',{cache:'no-cache'}).then(r=>r.json()).then(j=>{PROD=new Map(j.p.map(x=>[x[0],x]));PIDX=j.p.map(x=>[norm(x[1]),x]);rerender();updHeader()}).catch(()=>{});
-  try{const j=await (await fetch('data/prints.json',{cache:'no-cache'})).json();PRINTS=j.p;PCACHE.clear();CHEAP.clear();SETIDX=null;SETS=j.sets;printsV=j.v;updHeader();rerender()}catch(e){toast('Set-Daten konnten nicht geladen werden')}
+  try{const j=await (await fetch('data/prints.json',{cache:'no-cache'})).json();PRINTS=j.p;PCACHE.clear();CHEAP.clear();SETIDX=null;SETS=j.sets;printsV=j.v;updHeader();rerender();syncRa()}catch(e){toast('Set-Daten konnten nicht geladen werden')}
 }
 function rerender(){const h=route();if(h.startsWith('ort-'))drawLoc(false);else if(!document.querySelector('#view input:focus'))render()}
 const NORAR=/^(super )?short print$/i,PCACHE=new Map();
@@ -54,7 +54,9 @@ document.addEventListener('toggle',e=>{const d=e.target;if(!d.classList?.contain
 function psearch(q,n=Infinity){q=norm(q);if(q.length<2)return[];const tk=q.split(' ');return PIDX.filter(([k])=>tk.every(t=>k.includes(t))).sort((a,b)=>(b[0].startsWith(q)-a[0].startsWith(q))||a[0].length-b[0].length).slice(0,n).map(x=>x[1])}
 let RARFIX=JSON.parse(localStorage.getItem('ygo-rarfix')||'{}');
 const prints=id=>{const raw=PRINTS[id]||PRINTS[ALT[id]]||[];let c=PCACHE.get(raw);if(!c){c=raw.map(r=>r[3]&&RARFIX[r[3]]?[r[0],RARFIX[r[3]],r[2],r[3],r[4],1,...r.slice(6)]:r).filter(r=>!NORAR.test(r[1]||''));PCACHE.set(raw,c)}return c};
-const prow=e=>e.s?prints(e.id).find(r=>r[0]===e.s&&r[1]===e.ra):null;
+const prow=e=>e.s?prints(e.id).find(r=>r[0]===e.s&&r[1]===e.ra)||(e.pid?prints(e.id).find(r=>r[3]===+e.pid):null)||null:null;
+// Raritäten-Namen aus den Set-Daten übernehmen, wenn sie sich geändert haben (z. B. Overframe statt Sneak Peek)
+let raSynced='';function syncRa(){if(!PRINTS||!locsReady||!canWrite||raSynced===printsV)return;raSynced=printsV;const fix=e=>{if(!e.pid||!e.s||!e.id)return null;const r=prints(e.id).find(r=>r[3]===+e.pid);return r&&r[0]===e.s&&r[1]!==e.ra?r:null};let ch=0;for(const [lid] of LOCS)if(locCards(lid).some(fix)){ch=1;editCards(lid,cs=>{for(const e of cs){const r=fix(e);if(r)e.ra=r[1]}})}if(ch)rerender()}
 const plabel=e=>e.s?e.s+' · '+(e.ra||''):'';
 const card=id=>CARDS.get(+id)||CARDS.get(+ALT[id]);
 const mkt=id=>{const v=PRICES[id];return v!=null?v:(card(id)?.p||0)};
@@ -705,7 +707,7 @@ async function start(){
   const {data,error}=await sb.from('locs').select('*');clearTimeout(tm);
   if(error){toast('Datenbank-Fehler: '+error.message);return}
   await loadSettings();
-  LOCS=new Map(data.map(x=>[x.id,x]));locsReady=true;startPresence();render();updHeader();loadHist();snapHist();
+  LOCS=new Map(data.map(x=>[x.id,x]));locsReady=true;startPresence();render();updHeader();loadHist();snapHist();syncRa();
   sb.channel('live').on('postgres_changes',{event:'*',schema:'public',table:'locs'},p=>{
     if(p.eventType==='DELETE')LOCS.delete(p.old.id);else{if(timers.has(p.new.id))return;LOCS.set(p.new.id,p.new)}
     const h=route();if(h.startsWith('ort-')&&curLoc===h.slice(4))drawLoc(false);else rerender();updHeader();snapHist();
