@@ -960,23 +960,67 @@ const OPTS=[['Kopfbereich',[['chart','Wertverlauf-Diagramm'],['est','Geschätzte
   ['Menü',[['nav-suche','Reiter „Kartensuche“'],['nav-aus','Reiter „Auswertungen“'],['nav-hilfe','Reiter „Hilfe“']]]];
 const ALRM=()=>({p:15,min:1,ref:1,...(UI.alarm||{})});  // ref: 0 = Ø gestern, 1 = Ø 7 Tage, 2 = Ø 30 Tage
 const TRD=()=>({keep:3,min:0.5,...(UI.trade||{})});
-function applyUI(){setTimeout(fitBig,50);$('#fig')?.classList.toggle('hide',!SHOW('chart'));for(const [k,h] of [['nav-suche','#suche'],['nav-aus','#auswertung'],['nav-hilfe','#hilfe']])document.querySelector(`#nav a[href="${h}"]`)?.classList.toggle('hide',!SHOW(k));document.fonts?.ready.then(()=>fitBig());const r=document.documentElement;r.dataset.skin=UI.skin||'violett';if(UI.mode)r.dataset.theme=UI.mode;else delete r.dataset.theme;
+function applyUI(){setTimeout(fitBig,50);$('#fig')?.classList.toggle('hide',!SHOW('chart'));for(const [k,h] of [['nav-suche','#suche'],['nav-aus','#auswertung'],['nav-hilfe','#hilfe']])document.querySelector(`#nav a[href="${h}"]`)?.classList.toggle('hide',!SHOW(k));document.fonts?.ready.then(()=>fitBig());const r=document.documentElement;r.dataset.skin=UI.skin||'violett';if(UI.mode)r.dataset.theme=UI.mode;else delete r.dataset.theme;applyCustom();
   for(const k in KINDS)r.style.setProperty('--k-'+k,(UI.kc||{})[k]||kdef(k));
   document.querySelector('meta[name=theme-color]')?.setAttribute('content',getComputedStyle(r).getPropertyValue('--band').trim()||'#241a30')}
 function saveUI(){localStorage.setItem('ygo-ui',JSON.stringify(UI));applyUI();if(typeof drawChart==='function')drawChart()}
+/* Eigenes Design aus Bausteinen (UI.cu) + hochgeladene Hintergründe (localStorage 'ygo-img-band' / 'ygo-img-page', verkleinert als JPEG) */
+const CU_FONTS=[['Barlow Condensed','Barlow Condensed'],['Rajdhani','Rajdhani'],['Cinzel','Cinzel'],['Inter','Inter'],['Playfair Display','Playfair Display'],['Orbitron','Orbitron'],['Space Grotesk','Space Grotesk'],['JetBrains Mono','JetBrains Mono']];
+const CU_R=[['4px','Eckig'],['10px','Leicht rund'],['16px','Rund'],['24px','Sehr rund']];
+const CU_BASE={dark:{bg:'#101018',ink:'#ecebf2',mut:'#a09fb0',line:'#262634',card:'#181824',hover:'#20202e'},light:{bg:'#f5f5f8',ink:'#1a1a22',mut:'#666675',line:'#e2e2ea',card:'#ffffff',hover:'#eeeef5'}};
+const cuDef=()=>({base:'dark',acc:'#b897f0',gold:'#e2ad2a',band:'violett',bc:'#2a1f3d',fh:'Barlow Condensed',fb:'Barlow',r:'14px',dim:55,glass:0,...(UI.cu||{})});
+const hexA=(h,a)=>{const n=parseInt(h.slice(1),16);return `rgba(${n>>16&255},${n>>8&255},${n&255},${a})`};
+const lum=h=>{const n=parseInt(h.slice(1),16);return ((n>>16&255)*.299+(n>>8&255)*.587+(n&255)*.114)/255};
+function cuImg(k){try{return localStorage.getItem('ygo-img-'+k)||''}catch(e){return ''}}
+function applyCustom(){const r=document.documentElement,st=r.style,P=['--bg','--ink','--mut','--line','--card','--hover','--acc','--acc-ink','--gold','--gold-ink','--band','--band-bg','--band-ink','--band-mut','--band-line','--nav-on','--nav-on-ink','--fh','--fb','--r','--page-bg','--card-solid'];
+  for(const p of P)st.removeProperty(p);delete r.dataset.cimg;if(UI.skin!=='custom')return;
+  const C=cuDef(),B=CU_BASE[C.base]||CU_BASE.dark,dark=C.base!=='light';r.dataset.theme=dark?'dark':'light';
+  const set=(k,v)=>st.setProperty(k,v);set('--bg',B.bg);set('--ink',B.ink);set('--mut',B.mut);set('--line',B.line);set('--hover',B.hover);
+  set('--card',C.glass?hexA(B.card,.78):B.card);set('--card-solid',B.card);set('--acc',C.acc);set('--acc-ink',lum(C.acc)>.6?'#111':'#fff');set('--gold',C.gold);set('--gold-ink',C.gold);
+  const bi=cuImg('band'),sk=SKINS.find(s=>s[0]===C.band),bandBg=C.band==='img'&&bi?`linear-gradient(rgba(0,0,0,${C.dim/100}),rgba(0,0,0,${C.dim/100})),url(${bi}) center/cover`:C.band==='color'?C.bc:sk?sk[2]:C.bc;
+  const bandDark=C.band==='img'?true:C.band==='color'?lum(C.bc)<.55:!/frost|sakura|papier|lavendel|sand|klar/.test(C.band);
+  set('--band',C.band==='color'?C.bc:bandDark?'#141018':'#f2eef8');set('--band-bg',bandBg);set('--band-ink',bandDark?'#f4f1f8':'#1a1622');set('--band-mut',bandDark?'#c9c0d8':'#5c5468');set('--band-line',bandDark?'#ffffff22':'#00000022');set('--nav-on',bandDark?'#f4f1f8':'#1a1622');set('--nav-on-ink',bandDark?'#1a1622':'#f4f1f8');
+  set('--fh',`"${C.fh}",sans-serif`);set('--fb',`"${C.fb}",system-ui,sans-serif`);set('--r',C.r);
+  const pi=cuImg('page');if(C.page&&pi){r.dataset.cimg='1';set('--page-bg',`linear-gradient(${hexA(B.bg,C.dim/100)},${hexA(B.bg,C.dim/100)}),url(${pi}) center/cover fixed`)}}
+function cuUpload(k,done){const i=document.createElement('input');i.type='file';i.accept='image/*';i.onchange=()=>{const f=i.files[0];if(!f)return;const im=new Image();im.onload=()=>{const m=1920,s=Math.min(1,m/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+    let q=.82,u=c.toDataURL('image/jpeg',q);while(u.length>1500000&&q>.4){q-=.12;u=c.toDataURL('image/jpeg',q)}try{localStorage.setItem('ygo-img-'+k,u);done()}catch(e){toast(_t('Bild ist zu groß für den Gerätespeicher'))}URL.revokeObjectURL(im.src)};im.onerror=()=>toast(_t('Bild konnte nicht gelesen werden'));im.src=URL.createObjectURL(f)};i.click()}
+function cuPanel(){const C=cuDef(),bi=cuImg('band'),pi=cuImg('page'),sw=(k,cols)=>`<div class="pal">${cols.map(c=>`<button type="button" aria-label="${c}" data-cu="${k}" data-v="${c}" style="--c:${c}" class="${C[k]===c?'on':''}"></button>`).join('')}<input type="color" data-cu="${k}" value="${C[k]}" title="Eigene Farbe"></div>`;
+  return `<div class="cubox"><h3 style="margin:6px 0">Eigenes Design</h3>
+  <label>Grundton<select data-cu="base"><option value="dark"${C.base==='dark'?' selected':''}>Dunkel</option><option value="light"${C.base==='light'?' selected':''}>Hell</option></select></label>
+  <div class="kc"><span>Akzentfarbe</span>${sw('acc',['#b897f0','#6a3fb5','#38bdf8','#22c55e','#ef4444','#f97316','#f472b6','#e2ad2a'])}</div>
+  <div class="kc"><span>Farbe für Werte (€)</span>${sw('gold',['#e2ad2a','#f5c542','#22d3ee','#34d399','#f472b6','#ffffff','#7c2d12','#2563eb'])}</div>
+  <label>Kopfbereich<select data-cu="band">${SKINS.map(([k,n])=>`<option value="${k}"${C.band===k?' selected':''}>Verlauf: ${n}</option>`).join('')}<option value="color"${C.band==='color'?' selected':''}>Einfarbig</option><option value="img"${C.band==='img'?' selected':''}${bi?'':' disabled'}>Eigenes Bild</option></select></label>
+  ${C.band==='color'?`<div class="kc"><span>Farbe Kopfbereich</span>${sw('bc',['#2a1f3d','#0c2742','#1f3a12','#7f1d1d','#111111','#3a2c0a','#dbeafe','#fbcfe8'])}</div>`:''}
+  <div class="row"><button type="button" id="cub">${bi?'Bild für Kopfbereich ersetzen':'Bild für Kopfbereich hochladen'}</button>${bi?'<button type="button" class="ghost" id="cubx">Entfernen</button>':''}</div>
+  <label class="tgl"><input type="checkbox" data-cu="page"${C.page&&pi?' checked':''}${pi?'':' disabled'}><span>Eigenes Bild als Seitenhintergrund</span></label>
+  <div class="row"><button type="button" id="cup">${pi?'Seitenhintergrund ersetzen':'Seitenhintergrund hochladen'}</button>${pi?'<button type="button" class="ghost" id="cupx">Entfernen</button>':''}</div>
+  <label>Abdunkeln der Bilder (%)<input type="range" min="0" max="90" step="5" data-cu="dim" value="${C.dim}"></label>
+  <label class="tgl"><input type="checkbox" data-cu="glass"${C.glass?' checked':''}><span>Flächen leicht durchsichtig</span></label>
+  <label>Schrift für Überschriften<select data-cu="fh">${CU_FONTS.map(([k,n])=>`<option value="${k}"${C.fh===k?' selected':''} style="font-family:'${k}'">${n}</option>`).join('')}</select></label>
+  <label>Schrift für Text<select data-cu="fb">${[['Barlow','Barlow'],['Inter','Inter'],['Space Grotesk','Space Grotesk']].map(([k,n])=>`<option value="${k}"${C.fb===k?' selected':''}>${n}</option>`).join('')}</select></label>
+  <label>Ecken<select data-cu="r">${CU_R.map(([k,n])=>`<option value="${k}"${C.r===k?' selected':''}>${n}</option>`).join('')}</select></label>
+  <p class="mut" style="margin:0;font-size:14px">Bilder werden verkleinert und nur auf diesem Gerät gespeichert.</p></div>`}
+function cuWire(draw){const upd=p=>{UI.cu={...cuDef(),...p};saveUI();draw()};
+  for(const el of document.querySelectorAll('#dlgf [data-cu]')){const k=el.dataset.cu;
+    if(el.tagName==='BUTTON')el.onclick=()=>upd({[k]:el.dataset.v});
+    else if(el.type==='checkbox')el.onchange=()=>upd({[k]:el.checked?1:0});
+    else if(el.type==='range')el.oninput=()=>{UI.cu={...cuDef(),dim:+el.value};saveUI()};
+    else el.onchange=()=>upd({[k]:el.value})}
+  const b=$('#cub');if(b)b.onclick=()=>cuUpload('band',()=>upd({band:'img'}));const bx=$('#cubx');if(bx)bx.onclick=()=>{localStorage.removeItem('ygo-img-band');upd({band:cuDef().band==='img'?'violett':cuDef().band})};
+  const p=$('#cup');if(p)p.onclick=()=>cuUpload('page',()=>upd({page:1}));const px=$('#cupx');if(px)px.onclick=()=>{localStorage.removeItem('ygo-img-page');upd({page:0})}}
 function designDlg(){
   const all=q=>[...document.querySelectorAll(q)];
   const draw=()=>{$('#dlgf').innerHTML=`<h2>Design</h2>
-  <div class="skins">${SKINS.map(([k,n,bg,g])=>`<button type="button" class="skin${(UI.skin||'violett')===k?' on':''}" data-skin="${k}"><i style="background:${bg};--sw-g:${g}"></i>${n}</button>`).join('')}</div>
+  <div class="skins">${SKINS.map(([k,n,bg,g])=>`<button type="button" class="skin${(UI.skin||'violett')===k?' on':''}" data-skin="${k}"><i style="background:${bg};--sw-g:${g}"></i>${n}</button>`).join('')}<button type="button" class="skin${UI.skin==='custom'?' on':''}" data-skin="custom"><i style="background:conic-gradient(#f472b6,#f5c542,#34d399,#38bdf8,#b897f0,#f472b6)"></i>Eigenes</button></div>${UI.skin==='custom'?cuPanel():''}
   <label>Hell oder dunkel<select id="dmode"><option value="">Wie das Gerät</option><option value="light"${UI.mode==='light'?' selected':''}>Hell</option><option value="dark"${UI.mode==='dark'?' selected':''}>Dunkel</option></select></label>
   <p class="mut" style="margin:0;font-size:14px">Mitternacht und Neon sind immer dunkel, Pharao immer hell. Die Auswahl gilt für dieses Gerät.</p>
   <h3 style="margin-top:8px">Farben der Kategorien</h3>
   ${Object.entries(KINDS).map(([k,n])=>{const cur=(UI.kc||{})[k]||kdef(k);return `<div class="kc"><span class="cn"><i class="fr" style="height:22px;background:var(--k-${k})"></i>${n}</span><div class="pal">${PAL.map(c=>`<button type="button" aria-label="${c}" data-k="${k}" data-c="${c}" style="--c:${c}" class="${c===cur?'on':''}"></button>`).join('')}<input type="color" data-k="${k}" value="${cur}" title="Eigene Farbe"></div></div>`}).join('')}
   <div class="row"><button type="button" class="ghost" id="dreset">Zurücksetzen</button><span class="sp"></span><button class="pri" value="x" formnovalidate>Fertig</button></div>`;
-    for(const b of all('#dlgf .skin'))b.onclick=()=>{UI.skin=b.dataset.skin;saveUI();draw()};
+    for(const b of all('#dlgf .skin'))b.onclick=()=>{UI.skin=b.dataset.skin;saveUI();draw()};if(UI.skin==='custom')cuWire(draw);
     $('#dmode').onchange=e=>{UI.mode=e.target.value;saveUI()};
-    for(const b of all('#dlgf .pal button'))b.onclick=()=>{UI.kc={...(UI.kc||{}),[b.dataset.k]:b.dataset.c};saveUI();draw()};
-    for(const i of all('#dlgf .pal input'))i.onchange=()=>{UI.kc={...(UI.kc||{}),[i.dataset.k]:i.value};saveUI();draw()};
+    for(const b of all('#dlgf .pal button:not([data-cu])'))b.onclick=()=>{UI.kc={...(UI.kc||{}),[b.dataset.k]:b.dataset.c};saveUI();draw()};
+    for(const i of all('#dlgf .pal input:not([data-cu])'))i.onchange=()=>{UI.kc={...(UI.kc||{}),[i.dataset.k]:i.value};saveUI();draw()};
     $('#dreset').onclick=()=>{UI={};saveUI();draw()}};
   openDlg('',null);draw()}
 applyUI();

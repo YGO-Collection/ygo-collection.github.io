@@ -677,5 +677,31 @@ Klick: +1 Kopie · Strg+Klick oder Strg+Rechtsklick: Main/Extra ↔ Side · Rech
 # P|# pts|# pts|# pt|# pts|# pts|#pt|#점
 *-Punkte|* points|Points *|Punti *|Puntos *|Pontos *|*ポイント|* 포인트
 *: # / # Punkte|*: # / # points|* : # / # points|*: # / # punti|*: # / # puntos|*: # / # pontos|*：# / #ポイント|*: # / # 포인트
+Eigenes|Custom|Personnalisé|Personalizzato|Personalizado|Personalizado|カスタム|사용자 지정
+Eigenes Design|Custom design|Design personnalisé|Design personalizzato|Diseño personalizado|Design personalizado|カスタムデザイン|사용자 지정 디자인
+Grundton|Base tone|Ton de base|Tono di base|Tono base|Tom base|ベース|기본 톤
+Akzentfarbe|Accent color|Couleur d'accent|Colore di accento|Color de acento|Cor de destaque|アクセントカラー|강조 색상
+Farbe für Werte (€)|Color for values (€)|Couleur des valeurs (€)|Colore dei valori (€)|Color de los valores (€)|Cor dos valores (€)|金額の色 (€)|금액 색상 (€)
+Kopfbereich|Header|En-tête|Intestazione|Cabecera|Cabeçalho|ヘッダー|헤더
+Verlauf: *|Gradient: *|Dégradé : *|Sfumatura: *|Degradado: *|Gradiente: *|グラデーション：*|그라데이션: *
+Einfarbig|Solid color|Couleur unie|Tinta unita|Color sólido|Cor sólida|単色|단색
+Eigenes Bild|Own image|Image personnelle|Immagine propria|Imagen propia|Imagem própria|自分の画像|내 이미지
+Farbe Kopfbereich|Header color|Couleur de l'en-tête|Colore intestazione|Color de la cabecera|Cor do cabeçalho|ヘッダーの色|헤더 색상
+Bild für Kopfbereich hochladen|Upload header image|Téléverser une image d'en-tête|Carica immagine intestazione|Subir imagen de cabecera|Enviar imagem do cabeçalho|ヘッダー画像をアップロード|헤더 이미지 업로드
+Bild für Kopfbereich ersetzen|Replace header image|Remplacer l'image d'en-tête|Sostituisci immagine intestazione|Reemplazar imagen de cabecera|Substituir imagem do cabeçalho|ヘッダー画像を置き換え|헤더 이미지 바꾸기
+Eigenes Bild als Seitenhintergrund|Own image as page background|Image personnelle en arrière-plan|Immagine propria come sfondo|Imagen propia como fondo|Imagem própria como fundo|自分の画像をページ背景に|내 이미지를 페이지 배경으로
+Seitenhintergrund hochladen|Upload page background|Téléverser l'arrière-plan|Carica sfondo pagina|Subir fondo de página|Enviar fundo da página|ページ背景をアップロード|페이지 배경 업로드
+Seitenhintergrund ersetzen|Replace page background|Remplacer l'arrière-plan|Sostituisci sfondo pagina|Reemplazar fondo de página|Substituir fundo da página|ページ背景を置き換え|페이지 배경 바꾸기
+Abdunkeln der Bilder (%)|Darken images (%)|Assombrir les images (%)|Scurisci immagini (%)|Oscurecer imágenes (%)|Escurecer imagens (%)|画像を暗くする (%)|이미지 어둡게 (%)
+Flächen leicht durchsichtig|Slightly transparent panels|Panneaux légèrement transparents|Pannelli leggermente trasparenti|Paneles ligeramente transparentes|Painéis levemente transparentes|パネルを少し透明に|패널 약간 투명하게
+Schrift für Überschriften|Heading font|Police des titres|Carattere dei titoli|Fuente de títulos|Fonte dos títulos|見出しのフォント|제목 글꼴
+Schrift für Text|Text font|Police du texte|Carattere del testo|Fuente del texto|Fonte do texto|本文のフォント|본문 글꼴
+Ecken|Corners|Coins|Angoli|Esquinas|Cantos|角|모서리
+Eckig|Square|Carrés|Squadrati|Cuadradas|Retos|角ばった|각지게
+Leicht rund|Slightly rounded|Légèrement arrondis|Leggermente arrotondati|Ligeramente redondeadas|Levemente arredondados|少し丸く|약간 둥글게
+Rund|Rounded|Arrondis|Arrotondati|Redondeadas|Arredondados|丸く|둥글게
+Sehr rund|Very rounded|Très arrondis|Molto arrotondati|Muy redondeadas|Muito arredondados|とても丸く|아주 둥글게
+Bilder werden verkleinert und nur auf diesem Gerät gespeichert.|Images are scaled down and stored on this device only.|Les images sont réduites et stockées uniquement sur cet appareil.|Le immagini vengono ridimensionate e salvate solo su questo dispositivo.|Las imágenes se reducen y se guardan solo en este dispositivo.|As imagens são reduzidas e salvas só neste dispositivo.|画像は縮小され、この端末にのみ保存されます。|이미지는 축소되어 이 기기에만 저장됩니다.
+Bild ist zu groß für den Gerätespeicher|Image is too large for device storage|Image trop grande pour le stockage de l'appareil|Immagine troppo grande per la memoria del dispositivo|Imagen demasiado grande para el almacenamiento|Imagem grande demais para o armazenamento|画像が大きすぎて保存できません|이미지가 너무 커서 저장할 수 없습니다
 `);
 window.I18N_ADD=add;return D})();

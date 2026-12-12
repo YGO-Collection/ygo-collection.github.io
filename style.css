@@ -291,3 +291,6 @@ input[type=number]:disabled,input[type=text]:disabled,input:not([type]):disabled
 .gsec h3 .gpt{margin-left:6px;padding:2px 9px;border-radius:999px;background:#2f6fd6;color:#fff;font-size:14px;font-weight:700}
 .gstat .stg{flex-direction:column;height:auto;padding:6px 0;background:#2f6fd6;gap:2px}.gstat .stg b{font-size:20px}.gstat .stg small{font-size:12px;font-weight:600;opacity:.85}.gstat .stg.over{background:#d9363e}
 .dgrid:has(.stg){grid-template-columns:64px 1fr}
+:root[data-cimg] body{background:var(--page-bg)}:root[data-cimg] main{background:transparent}
+.cubox{border:1px solid var(--line);border-radius:var(--r);padding:10px 14px;margin:10px 0;display:grid;gap:10px}.cubox input[type=range]{width:100%;padding:0}
+dialog,.ac ul,.lcpop,#ctip{background-color:var(--card-solid,var(--card))}
