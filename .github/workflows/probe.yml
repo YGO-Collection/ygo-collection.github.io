@@ -1,0 +1,27 @@
+name: probe
+on:
+  push:
+    branches: [probe-of]
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          python3 - <<'PY'
+          import json,urllib.request,urllib.parse
+          UA={'User-Agent':'ygo-collection-probe/1.0'}
+          def q(params):
+              u='https://yugipedia.com/api.php?'+urllib.parse.urlencode({**params,'format':'json'})
+              try: return json.load(urllib.request.urlopen(urllib.request.Request(u,headers=UA),timeout=30))
+              except Exception as e: return {'err':str(e)}
+          for t in ['Card Gallery:Red-Eyes Black Dragon Exceed','Card Gallery:The Great Gallant Bandit','Card Gallery:Phara the Primordial Goddess','Card Gallery:Red-Eyes Dark Dragoon',"Card Gallery:Dark Magician, the Pharaoh's Servant"]:
+              r=q({'action':'query','titles':t,'prop':'images','imlimit':'500'})
+              if 'err' in r: print(t,r); continue
+              for p in r['query']['pages'].values():
+                  ims=[i['title'] for i in p.get('images',[])]
+                  print('==',t,len(ims))
+                  for i in ims:
+                      if any(s in i for s in ('BETB-EN','CORI-EN','RA05-EN','MAMO-EN','BLGG-EN')): print('  ',i)
+          r=q({'action':'query','titles':'Card Gallery:Red-Eyes Black Dragon Exceed','prop':'revisions','rvprop':'content','rvslots':'main'})
+          print(json.dumps(r)[:3000])
+          PY
