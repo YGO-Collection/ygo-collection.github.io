@@ -37,7 +37,8 @@ for c in en:
     f = c.get('frameType', '')
     code = fr.get(f.replace('_pendulum', ''), 'e') + ('p' if 'pendulum' in f else '')
     n = de.get(c['id'], ''); n = '' if n == c['name'] else n
-    cards.append([c['id'], c['name'], n, round(float(p), 2), code])
+    ban = {'Forbidden': 0, 'Limited': 1, 'Semi-Limited': 2}.get((c.get('banlist_info') or {}).get('ban_tcg'))
+    cards.append([c['id'], c['name'], n, round(float(p), 2), code] + ([ban] if ban is not None else []))
     for im in c.get('card_images', []):
         if im['id'] != c['id']: alt[im['id']] = c['id']
 

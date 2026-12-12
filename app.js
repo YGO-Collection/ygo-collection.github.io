@@ -33,7 +33,7 @@ async function loadCards(){
     for(;;){const {done,value}=await rd.read();if(done)break;chunks.push(value);got+=value.length;bar.style.width=Math.min(98,got/9e5*100)+'%'}
     const j=JSON.parse(new TextDecoder().decode(await new Blob(chunks).arrayBuffer()));
     cardsV=j.v;ALT=j.alt||{};
-    for(const [id,en,de,p,f] of j.cards){const c={id,en,de,p,f};CARDS.set(id,c);IDX.push([norm(en),norm(de),c]);NAMEMAP.set(norm(en),c);if(de)NAMEMAP.set(norm(de),c)}
+    for(const [id,en,de,p,f,b] of j.cards){const c={id,en,de,p,f};if(b!=null)c.b=b;CARDS.set(id,c);IDX.push([norm(en),norm(de),c]);NAMEMAP.set(norm(en),c);if(de)NAMEMAP.set(norm(de),c)}
   }catch(e){toast('Kartendaten konnten nicht geladen werden')}
   $('#prog').classList.add('hide');render();
   fetch('data/avg.json',{cache:'no-cache'}).then(r=>r.json()).then(j=>{AVG=j.a||{};drawChart()}).catch(()=>{});
@@ -71,7 +71,7 @@ const condB=k=>{const c=CONDS.find(x=>x[0]===(k||'NM'))||CONDS[1];return `<span 
 const adjF=e=>(1+((e.c&&ADJ.c?.[e.c])||0)/100)*(1+((lgOf(e)&&ADJ.l?.[lgOf(e)])||0)/100);
 const baseUnit=e=>{if(e.pr)return PROD.get(+e.pr)?.[3]||0;if(!e.id)return 0;if(e.pid&&PRICES['p'+e.pid]!=null)return PRICES['p'+e.pid];const r=prow(e);if(r&&r[4]!=null)return r[4];return mkt(e.id)};
 const unit=e=>{if(e.p!=null&&e.p!=='')return +e.p;return Math.max(0,baseUnit(e)*adjF(e))};
-const sameV=(a,b)=>a.id===b.id&&!!a.sd===!!b.sd&&(a.pr||0)==(b.pr||0)&&!!a.z===!!b.z&&(a.n||'')===(b.n||'')&&(a.s||'')===(b.s||'')&&(a.ra||'')===(b.ra||'')&&(a.r||'')===(b.r||'')&&(a.c||'')===(b.c||'')&&(a.lg||'')===(b.lg||'')&&String(a.art||0)===String(b.art||0)&&a.p==b.p;
+const sameV=(a,b)=>a.id===b.id&&!!a.sd===!!b.sd&&(a.pr||0)==(b.pr||0)&&!!a.z===!!b.z&&(a.n||'')===(b.n||'')&&(a.s||'')===(b.s||'')&&(a.ra||'')===(b.ra||'')&&(a.r||'')===(b.r||'')&&(a.c||'')===(b.c||'')&&(a.lg||'')===(b.lg||'')&&String(a.art||0)===String(b.art||0)&&a.p==b.p&&!!a.mi===!!b.mi&&(a.lf||'')===(b.lf||'');
 const cname=e=>e.pr?(PROD.get(+e.pr)?.[1]||e.n||'Produkt #'+e.pr):e.id?(card(e.id)?.en||('#'+e.id)):(e.n||'?');
 function search(q,n=Infinity){
   q=norm(q);if(q.length<2)return[];const out=[],tk=q.split(' ').filter(Boolean);
@@ -85,8 +85,9 @@ function matchName(raw){
 
 /* ---------- collection helpers ---------- */
 const locCards=id=>pend.get(id)||LOCS.get(id)?.cards||[];
-const locVal=id=>locCards(id).reduce((s,e)=>s+unit(e)*(+e.q||0),0);
-const locCount=id=>locCards(id).reduce((s,e)=>s+(+e.q||0),0);
+const qo=e=>e.mi?0:(+e.q||0);  // fehlende Karten (Soll-Liste) zählen nicht zum Bestand
+const locVal=id=>locCards(id).reduce((s,e)=>s+unit(e)*qo(e),0);
+const locCount=id=>locCards(id).reduce((s,e)=>s+qo(e),0);
 function totals(){
   let v=0,n=0;const kinds={};for(const k in KINDS)kinds[k]=0;
   for(const [id,l] of LOCS){const lv=locVal(id);v+=lv;n+=locCount(id);kinds[l.kind in kinds?l.kind:'other']+=lv}
@@ -95,13 +96,13 @@ function totals(){
 function allHoldings(){
   const m=new Map();
   for(const [lid,l] of LOCS)for(const e of locCards(lid)){const k=e.pr?'p'+e.pr:e.id?'i'+e.id+'|'+(e.s||'')+'|'+(e.ra||''):'n'+norm(e.n);
-    if(!m.has(k))m.set(k,{e,q:0,v:0,locs:[]});const h=m.get(k);h.q+=+e.q||0;h.v+=unit(e)*(+e.q||0);h.locs.push([lid,+e.q||0])}
+    if(e.mi)continue;if(!m.has(k))m.set(k,{e,q:0,v:0,locs:[]});const h=m.get(k);h.q+=+e.q||0;h.v+=unit(e)*(+e.q||0);h.locs.push([lid,+e.q||0])}
   return [...m.values()];
 }
 function queueSave(id){
   clearTimeout(timers.get(id));
   timers.set(id,setTimeout(async()=>{timers.delete(id);const cards=pend.get(id);if(!cards)return;
-    const {error}=await sb.from('locs').update({cards,upd:Date.now(),updated_by:SESSION?.user?.user_metadata?.username||SESSION?.user?.email||null}).eq('id',id);if(error)toast('Speichern fehlgeschlagen: '+error.message);else if(LOCS.has(id))LOCS.set(id,{...LOCS.get(id),cards});
+    const before=LOCS.get(id)?.cards;const {error}=await sb.from('locs').update({cards,upd:Date.now(),updated_by:SESSION?.user?.user_metadata?.username||SESSION?.user?.email||null}).eq('id',id);if(error)toast('Speichern fehlgeschlagen: '+error.message);else{logChange(id,before,cards);if(LOCS.has(id))LOCS.set(id,{...LOCS.get(id),cards})}
     if(!timers.has(id))pend.delete(id);snapHist();updHeader();},600));
 }
 const isDeck=id=>LOCS.get(id)?.kind==='deck';
@@ -116,7 +117,7 @@ function updHeader(){
   const t=totals();$('#tot').textContent=eur(t.v);fitBig();
   const prev=HIST.filter(h=>h.d<today()).slice(-1)[0];
   let s=`<b>${t.n.toLocaleString('de-DE')}</b> Karten in <b>${LOCS.size}</b> Listen`;
-  if(prev){const d=t.v-prev.total;s+=` · <span class="${d>=0?'up':'dn'}">${d>=0?'+':''}${esc(eur(d))}</span> seit ${esc(fmtD(prev.d))}`}
+  if(prev&&SHOW('delta')){const d=t.v-prev.total;s+=` · <span class="${d>=0?'up':'dn'}">${d>=0?'+':''}${esc(eur(d))}</span> seit ${esc(fmtD(prev.d))}`}
   s+=`<br>Preise: Cardmarket, Stand ${esc(fmtD(pricesUpd||printsV||cardsV))}`;
   $('#totsub').innerHTML=s;drawChart();
 }
@@ -129,7 +130,7 @@ function estPid(e){if(e.pr)return +e.pr;if(!e.id)return 0;if(e.pid)return +e.pid
   if(!CHEAP.get(e.id)){let b=null;for(const x of prints(e.id))if(x[3]&&x[4]!=null&&AVG[x[3]]&&(!b||x[4]<b[4]))b=x;if(b)CHEAP.set(e.id,b[3])}return CHEAP.get(e.id)||0}
 function estFactor(e,k){if(e.p!=null&&e.p!=='')return 1;const pid=estPid(e),a=pid&&AVG[pid];if(!a||!a[k])return 1;
   const t=e.pr?(PROD.get(pid)?.[3]):(PRICES['p'+pid]??prints(e.id).find(r=>r[3]===pid)?.[4]);if(!t)return 1;return Math.min(5,Math.max(.2,a[k]/t))}
-function estPts(id,nowV){if(!Object.keys(AVG).length)return [];const ids=id?[id]:[...LOCS.keys()];let base=0;const w=[0,0,0];
+function estPts(id,nowV){if(!Object.keys(AVG).length||!SHOW('est'))return [];const ids=id?[id]:[...LOCS.keys()];let base=0;const w=[0,0,0];
   for(const l of ids)for(const e of locCards(l)){const v=unit(e)*(+e.q||0);if(!v)continue;base+=v;for(let k=0;k<3;k++)w[k]+=v*estFactor(e,k)}
   if(!base)return [];const day=n=>{const d=new Date();d.setDate(d.getDate()-n);return d.toISOString().slice(0,10)};
   return [[2,15],[1,4],[0,1]].map(([k,n])=>({d:day(n),total:Math.round(nowV*w[k]/base*100)/100,est:['1','7','30'][k]}))}
@@ -175,7 +176,7 @@ let histReady=false;
 
 /* ---------- views ---------- */
 function route(){const h=location.hash.slice(1)||'uebersicht';
-  for(const a of document.querySelectorAll('#nav a'))a.classList.toggle('on',a.getAttribute('href')==='#'+(h.startsWith('ort-')?'orte':h));
+  for(const a of document.querySelectorAll('#nav a'))a.classList.toggle('on',a.getAttribute('href')==='#'+(h.startsWith('ort-')?'orte':h));document.querySelector('#who .gear')?.classList.toggle('on',h==='einstellungen');
   return h}
 function render(){
   const h=route(),v=$('#view');setArt(h.startsWith('ort-')?h.slice(4):null);setTimeout(trackPres,0);
@@ -186,18 +187,23 @@ function render(){
   if(h.startsWith('ort-'))return vOrt(v,h.slice(4));
   if(h==='suche')return vSuche(v);
   if(h==='hilfe')return vHilfe(v);
+  if(h==='einstellungen')return vSettings(v);
+  if(h==='auswertung')return vAusw(v);
   vUebersicht(v);
 }
 function vUebersicht(v){
   const t=totals(),H=allHoldings();
   const top=H.slice().sort((a,b)=>b.v-a.v).slice(0,10);
   const tl=[...LOCS.keys()].map(id=>[id,locVal(id)]).sort((a,b)=>b[1]-a[1]).slice(0,8);
-  const mx=Math.max(...Object.values(t.kinds),1);
-  v.innerHTML=`  ${LOCS.size?'':`<div class="note">Noch keine Decks angelegt. Starte unter <a href="#orte">Decks &amp; Sammlung</a> mit deinem ersten Deck, deinem Staple Binder oder der Kiste und füge Karten einzeln oder als Liste ein.</div>`}
-  <div class="kpis"><div class="kpi"><span>Gesamtwert</span><b class="eur">${esc(eur(t.v))}</b></div><div class="kpi"><span>Karten</span><b>${t.n.toLocaleString('de-DE')}</b></div><div class="kpi"><span>Verschiedene Karten</span><b>${H.length.toLocaleString('de-DE')}</b></div><div class="kpi"><span>Listen</span><b>${LOCS.size}</b></div></div>
-  <div class="grid2"><section><h2>Wert nach Tag</h2>${Object.entries(KINDS).map(([k,n])=>`<div class="bar"><span>${n}</span><i style="width:${Math.max(.5,t.kinds[k]/mx*100).toFixed(1)}%;background:var(--k-${k})"></i><span class="num eur">${esc(eur(t.kinds[k]))}</span></div>`).join('')}
-  <h2 style="margin-top:28px">Wertvollste Listen</h2><table><tbody>${tl.map(([id,val])=>`<tr class="click" data-go="ort-${esc(id)}"><td><span class="cn"><i class="fr" style="background:${esc(locCol(id))}"></i>${esc(LOCS.get(id).name)}</span></td><td class="num eur">${esc(eur(val))}</td></tr>`).join('')||'<tr><td class="mut">Noch leer</td></tr>'}</tbody></table></section>
-  <section><h2>Wertvollste Karten</h2><table class="stack"><thead><tr><th>Karte</th><th class="num">Anz.</th><th class="num">Stück</th><th class="num">Summe</th></tr></thead><tbody>${top.map(h=>`<tr class="click" data-find="${esc(cname(h.e))}"><td>${cellName(h.e)}</td><td class="num">${h.q}</td><td class="num">${esc(eur(unit(h.e)))}</td><td class="num eur">${esc(eur(h.v))}</td></tr>`).join('')||'<tr><td class="mut">Noch leer</td></tr>'}</tbody></table></section></div>`;
+  const mx=Math.max(...Object.values(t.kinds),1),al=SHOW('ov-alarm')?alarmList():[],I=SHOW('ov-invest')?invest():{n:0},M=SHOW('ov-moves')?moves():[];
+  const mv=M.slice().sort((a,b)=>Math.abs(b.dt)-Math.abs(a.dt)).slice(0,8);
+  v.innerHTML=`${al.length?`<div class="note"><b>Preisalarm:</b> ${al.length} Karte${al.length>1?'n haben':' hat'} sich um mindestens ${ALRM().p} % verändert (${al.slice(0,3).map(m=>`${esc(cname(m.h.e))} <span class="${m.pc>=0?'up':'dn'}">${m.pc>=0?'+':''}${m.pc.toFixed(0)} %</span>`).join(', ')}${al.length>3?' …':''}). <a href="#auswertung" data-at2="moves">Alle ansehen</a></div>`:''}  ${LOCS.size?'':`<div class="note">Noch keine Decks angelegt. Starte unter <a href="#orte">Decks &amp; Sammlung</a> mit deinem ersten Deck, deinem Staple Binder oder der Kiste und füge Karten einzeln oder als Liste ein.</div>`}
+  <div class="kpis"><div class="kpi"><span>Gesamtwert</span><b class="eur">${esc(eur(t.v))}</b></div><div class="kpi"><span>Karten</span><b>${t.n.toLocaleString('de-DE')}</b></div><div class="kpi"><span>Verschiedene Karten</span><b>${H.length.toLocaleString('de-DE')}</b></div><div class="kpi"><span>Listen</span><b>${LOCS.size}</b></div>${I.n?`<div class="kpi"><span>Gewinn auf Kaufpreis</span><b class="${I.w-I.k>=0?'up':'dn'}">${I.w-I.k>=0?'+':''}${esc(eur(I.w-I.k))}</b></div>`:''}</div>
+  <div class="grid2"><section>${SHOW('ov-kinds')?`<h2>Wert nach Tag</h2>${Object.entries(KINDS).map(([k,n])=>`<div class="bar"><span>${n}</span><i style="width:${Math.max(.5,t.kinds[k]/mx*100).toFixed(1)}%;background:var(--k-${k})"></i><span class="num eur">${esc(eur(t.kinds[k]))}</span></div>`).join('')}`:''}
+  ${SHOW('ov-lists')?`<h2 style="margin-top:28px">Wertvollste Listen</h2><table><tbody>${tl.map(([id,val])=>`<tr class="click" data-go="ort-${esc(id)}"><td><span class="cn"><i class="fr" style="background:${esc(locCol(id))}"></i>${esc(LOCS.get(id).name)}</span></td><td class="num eur">${esc(eur(val))}</td></tr>`).join('')||'<tr><td class="mut">Noch leer</td></tr>'}</tbody></table>`:''}
+  ${mv.length?`<h2 style="margin-top:28px">Größte Preisbewegungen <small class="mut">seit ${REFN[ALRM().ref].replace('dem ','')}</small></h2><table class="stack"><tbody>${mv.map(m=>`<tr><td>${cellName(m.h.e)}</td><td class="num ${m.dt>=0?'up':'dn'}">${m.dt>=0?'+':''}${esc(eur(m.dt))}</td></tr>`).join('')}</tbody></table><p><a href="#auswertung" data-at2="moves">Alle Preisbewegungen</a></p>`:''}</section>
+  <section>${SHOW('ov-top')?`<h2>Wertvollste Karten</h2><table class="stack"><thead><tr><th>Karte</th><th class="num">Anz.</th><th class="num">Stück</th><th class="num">Summe</th></tr></thead><tbody>${top.map(h=>`<tr class="click" data-find="${esc(cname(h.e))}"><td>${cellName(h.e)}</td><td class="num">${h.q}</td><td class="num">${esc(eur(unit(h.e)))}</td><td class="num eur">${esc(eur(h.v))}</td></tr>`).join('')||'<tr><td class="mut">Noch leer</td></tr>'}</tbody></table>`:''}</section></div>`;
+  for(const a of v.querySelectorAll('[data-at2]'))a.onclick=()=>{AF.t=a.dataset.at2};
 }
 function lcSel(e){return `<div class="lc"><button type="button" class="lcb" data-pk="lg" aria-label="Sprache wählen" title="Sprache">${e.lg?flag(e.lg):lgOf(e)?`<span class="lgdef" title="Standardsprache">${flag(lgOf(e))}</span>`:'<span class="mut">Sprache</span>'}</button><button type="button" class="lcb" data-pk="c" aria-label="Zustand wählen" title="Zustand">${condB(e.c)}</button></div>`}
 const RARS=[[/quarter century/,'QCSR','linear-gradient(135deg,#b8860b,#f7e7a6 45%,#aab4bd 70%,#eef2f5)','#2a2108'],
@@ -231,7 +237,9 @@ function verOpts(id){const rs=prints(id);return [{i:'',t:`Günstigste Version ·
 function verSel(e){const rs=prints(e.id);if(!rs.length)return '<span class="mut">Keine Set-Daten</span>';const o=verOpts(e.id);
   const cur=o.find(x=>x.i!==''&&rs[+x.i][0]===e.s&&rs[+x.i][1]===e.ra)||o[0];
   return `<div class="ac vac"><input class="ver" data-vs value="${esc(cur.t)}" title="${esc(cur.t)}" placeholder="Setname, Set-Kürzel oder Rarität…" autocomplete="off" aria-label="Version"><ul class="hide"></ul></div>`}
-function cellName(e){const c=e.id&&card(e.id);return `<span class="cn"${e.id?` data-cid="${+e.id}" data-art="${esc(String(artId(e)))}"`:''}><i class="fr fr-${esc(c?.f||'c')}"></i><span>${esc(cname(e))}${c?.de?`<small>${esc(c.de)}</small>`:''}${e.s?`<small class="pl">${rarBadge(e.ra)}${esc(e.s)}${e.ra&&!rarInfo(e.ra)?' · '+esc(e.ra):''}</small>`:''}${e.r?`<small>${esc(e.r)}</small>`:''}${e.pr?`<small>Produkt · ${esc(PROD.get(+e.pr)?.[2]||'')}</small>`:e.z?'<small>Zubehör, Preis manuell</small>':!e.id?'<small>Eigener Eintrag, Preis manuell</small>':''}</span></span>`}
+const BANN=['Verboten','Limitiert (1)','Semi-limitiert (2)'];
+const banB=c=>c&&c.b!=null&&SHOW('ban')?`<span class="ban b${c.b}" title="TCG-Banlist: ${BANN[c.b]}">${['✕','1','2'][c.b]}</span>`:'';
+function cellName(e){const c=e.id&&card(e.id);return `<span class="cn"${e.id?` data-cid="${+e.id}" data-art="${esc(String(artId(e)))}"`:''}><i class="fr fr-${esc(c?.f||'c')}"></i><span>${banB(c)}${esc(cname(e))}${c?.de?`<small>${esc(c.de)}</small>`:''}${e.s?`<small class="pl">${rarBadge(e.ra)}${esc(e.s)}${e.ra&&!rarInfo(e.ra)?' · '+esc(e.ra):''}</small>`:''}${e.r?`<small>${esc(e.r)}</small>`:''}${e.pr?`<small>Produkt · ${esc(PROD.get(+e.pr)?.[2]||'')}</small>`:e.z?'<small>Zubehör, Preis manuell</small>':!e.id?'<small>Eigener Eintrag, Preis manuell</small>':''}</span></span>`}
 
 let oF={q:'',k:'',s:'name',f:'',c:false,g:true};
 function deckCnt(id){const c={MD:0,ED:0,SD:0,X:0};for(const e of locCards(id)){const q=+e.q||0,g=grpOf(e);if(g==='D')c.SD+=q;else if(/^[mST]$/.test(g))c.MD+=q;else if(/^[fsxl]$/.test(g))c.ED+=q;else c.X+=q}return c}
@@ -332,7 +340,7 @@ const artId=e=>!e.id?0:e.art&&artsOf(e.id).includes(AN(e.art))?AN(e.art):printAr
 async function saveArtmap(){localStorage.setItem('ygo-artmap',JSON.stringify(ARTMAP));if(SETTINGS_OK!==false){const {error}=await sb.from('settings').upsert({key:'artmap',value:ARTMAP,upd:Date.now()});if(error)toast('Artwork nur auf diesem Gerät gespeichert')}}
 const thumbImg=(id,cls='thumb')=>`<img class="${cls}" src="${thumbUrl(id)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">`;
 const artUrl=id=>`https://images.ygoprodeck.com/images/cards_cropped/${+id}.jpg`;
-function setArt(id){let el=$('#artbg');const a=id&&ART[id];
+function setArt(id){let el=$('#artbg');const a=id&&SHOW('bg')&&ART[id];
   if(!a||!a.ids?.length){el?.remove();return}
   if(!el){el=document.createElement('div');el.id='artbg';el.setAttribute('aria-hidden','true');document.querySelector('main').prepend(el)}
   const key=a.ids.join(',')+'|'+a.o;if(el.dataset.k===key)return;el.dataset.k=key;
@@ -358,7 +366,7 @@ function startPresence(){if(PCH||!SESSION)return;
 function trackPres(){if(!PCH)return;const r=route(),d={n:SESSION?.user?.user_metadata?.username||'Mitglied',loc:r.startsWith('ort-')?r.slice(4):null};const k=JSON.stringify(d);if(k===lastPres)return;lastPres=k;PCH.track(d).catch(()=>{lastPres=''})}
 const initials=n=>(n||'?').trim().split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase();
 function drawPresence(){
-  const el=$('#pres');if(el){const here=PRES.filter(p=>p.loc===curLoc);
+  const el=$('#pres');if(el){const here=SHOW('pres')?PRES.filter(p=>p.loc===curLoc):[];
     el.innerHTML=here.length?`<span class="pdot"></span>${here.map(p=>`<span class="pchip" title="${esc(p.n||'')}"><i>${esc(initials(p.n))}</i>${esc(p.n||'Unbekannt')}</span>`).join('')}<span class="mut">${here.length===1?'ist':'sind'} auch hier</span>`:''}
   for(const t of document.querySelectorAll('.loc[data-id]')){const n=PRES.filter(p=>p.loc===t.dataset.id);let b=t.querySelector('.lpres');
     if(!n.length){b?.remove();continue}if(!b){b=document.createElement('span');b.className='lpres';t.append(b)}b.title=n.map(p=>p.n).join(', ');b.textContent=n.map(p=>initials(p.n)).join(' ')}}
@@ -371,7 +379,7 @@ function vOrt(v,id){
   v.innerHTML=`<p><a href="#orte">← Decks &amp; Sammlung</a></p>
   <div class="row" style="margin-bottom:6px"><i class="fr" style="height:34px;background:${esc(locCol(id,l))}"></i><h2 style="margin:0">${esc(l.name)}</h2><span class="tag" style="--k:${esc(locCol(id,l))}">${esc(KINDS[l.kind]||'')}</span><span class="sp"></span><button class="ghost rw" id="artb">Hintergrund</button><button class="ghost rw" id="edl">Bearbeiten</button></div>
   ${l.note?`<p class="mut" style="margin:0 0 6px">${esc(l.note)}</p>`:''}
-  <div id="pres" class="pres"></div><p style="margin:0 0 18px"><span id="lsum"></span></p>
+  <div id="pres" class="pres"></div><p style="margin:0 0 18px"><span id="lsum"></span></p><div id="dchk"></div>
   <div class="row rw" style="margin-bottom:14px"><div class="ac" style="flex:1 1 280px"><input id="add" placeholder="Karte, Produkt oder Zubehör hinzufügen (z. B. Playmat)…" autocomplete="off"><ul id="acl" class="hide"></ul></div><button id="imp">Liste einfügen</button><button id="exp">Exportieren</button></div>
   <div class="row" style="margin-bottom:10px"><input id="lq" placeholder="In dieser Liste suchen…" style="flex:2 1 200px" value="${esc(lF.q)}"><select id="lso" style="flex:1 1 160px">${[['qn','Anzahl (3-2-1), dann A–Z'],['name','Name A–Z'],['val','Summe absteigend'],['unit','Preis/Stück absteigend'],['q','Anzahl absteigend'],['set','Set-Code'],['frame','Kartenart']].map(([k,n])=>`<option value="${k}"${lF.s===k?' selected':''}>${n}</option>`).join('')}</select>${l.kind==='deck'?`<label class="row" style="gap:6px;flex:0 0 auto;font-size:15px" title="Neu hinzugefügte Karten landen im Side Deck"><input type="checkbox" id="lsd" style="width:auto;min-height:auto"${lF.sd?' checked':''}> Side Deck</label>`:''}<label class="row" style="gap:6px;flex:0 0 auto;font-size:15px"><input type="checkbox" id="lnv" style="width:auto;min-height:auto"${lF.nv?' checked':''}> nur ohne Version</label><label class="row" style="gap:6px;flex:0 0 auto;font-size:15px" title="Nach dem Hinzufügen zur neuen Karte scrollen"><input type="checkbox" id="ljump" style="width:auto;min-height:auto"${localStorage.getItem('ygo-jump')==='1'?' checked':''}> zur neuen Karte springen</label></div>
   <div id="ltab"></div>`;
@@ -382,26 +390,35 @@ function vOrt(v,id){
   $('#add').addEventListener('input',()=>againPop());
   drawLoc(true);
 }
+/* Deck-Check nach TCG-Regeln: Main 40–60, Extra und Side je höchstens 15, Kopien laut Banlist (fehlende Karten der Soll-Liste zählen mit) */
+function deckCheck(id){const cs=locCards(id).filter(e=>e.id);if(!cs.length)return '';const c=deckCnt(id),P=[],cnt=new Map();
+  for(const e of cs){const m=+(ALT[e.id]||e.id);cnt.set(m,(cnt.get(m)||0)+(+e.q||0))}
+  if(c.MD<40)P.push(`Main Deck hat nur ${c.MD} Karten (mindestens 40)`);if(c.MD>60)P.push(`Main Deck hat ${c.MD} Karten (höchstens 60)`);
+  if(c.ED>15)P.push(`Extra Deck hat ${c.ED} Karten (höchstens 15)`);if(c.SD>15)P.push(`Side Deck hat ${c.SD} Karten (höchstens 15)`);
+  for(const [m,n] of cnt){const k=card(m),lim=k?.b!=null?k.b:3;if(n>lim)P.push(`${esc(k?.en||'#'+m)}: ${n}× im Deck, erlaubt ${lim===0?'keine (verboten)':lim+'×'}`)}
+  return P.length?`<div class="dchk bad"><b>Nicht turnierfähig</b><ul>${P.map(p=>`<li>${p}</li>`).join('')}</ul></div>`:`<div class="dchk ok">✓ Turnierfähig nach TCG-Regeln und aktueller Banlist</div>`}
 function grouped(order){const out=[];let sec='';
   for(const [sk,sn,g,gn] of GRPS){const rows=order.filter(([e])=>grpOf(e)===g);if(!rows.length)continue;
-    if(sec!==sk){sec=sk;const all=order.filter(([e])=>GRPS.find(x=>x[2]===grpOf(e))[0]===sk);out.push({h:`<tr class="gsec"><td colspan="6">${sn} <span class="mut">(${all.reduce((a,[e])=>a+(+e.q||0),0)})</span></td></tr>`})}
-    if(sk!=='rest2'&&sk!=='side')out.push({h:`<tr class="grp"><td colspan="6">${gn} <span class="mut">(${rows.reduce((a,[e])=>a+(+e.q||0),0)})</span></td></tr>`});
+    if(sec!==sk){sec=sk;const all=order.filter(([e])=>GRPS.find(x=>x[2]===grpOf(e))[0]===sk);out.push({h:`<tr class="gsec"><td colspan="${SHOW('kp')?7:6}">${sn} <span class="mut">(${all.reduce((a,[e])=>a+(+e.q||0),0)})</span></td></tr>`})}
+    if(sk!=='rest2'&&sk!=='side')out.push({h:`<tr class="grp"><td colspan="${SHOW('kp')?7:6}">${gn} <span class="mut">(${rows.reduce((a,[e])=>a+(+e.q||0),0)})</span></td></tr>`});
     for(const r of rows)out.push({row:r})}
   return out}
 function drawLoc(force){
   const id=curLoc,t=$('#ltab');if(!t)return;
   if(!force&&t.contains(document.activeElement)){t.dataset.dirty=1;return}
   const cs=locCards(id);
-  $('#lsum').innerHTML=`<b>${locCount(id)}</b> Karten · Wert <b class="eur">${esc(eur(locVal(id)))}</b>`;
+  const nmi=cs.reduce((a,e)=>a+(e.mi?+e.q||0:0),0);
+  $('#lsum').innerHTML=`<b>${locCount(id)}</b> Karten · Wert <b class="eur">${esc(eur(locVal(id)))}</b>${nmi?` · <span class="dn">${nmi} fehlen noch</span>`:''}`;
+  const dc=$('#dchk');if(dc)dc.innerHTML=isDeck(id)&&SHOW('dcheck')?deckCheck(id):'';
   const q=norm(lF.q),FR='nerfsxlSTtkc',lhit=(e,q)=>{const c=e.id&&card(e.id),w=norm([cname(e),c?.de||'',e.s||'',e.ra||'',rarAb(e.ra),e.r||'',e.n||''].join(' '));return w.includes(q)||q.split(' ').every(t=>w.includes(t))};
   const LS={qn:(a,b)=>(+b[0].q||0)-(+a[0].q||0)||cname(a[0]).localeCompare(cname(b[0]),'de'),val:(a,b)=>unit(b[0])*b[0].q-unit(a[0])*a[0].q,unit:(a,b)=>unit(b[0])-unit(a[0]),name:(a,b)=>cname(a[0]).localeCompare(cname(b[0]),'de'),q:(a,b)=>b[0].q-a[0].q||cname(a[0]).localeCompare(cname(b[0]),'de'),
     set:(a,b)=>(a[0].s||'~').localeCompare(b[0].s||'~')||cname(a[0]).localeCompare(cname(b[0]),'de'),frame:(a,b)=>FR.indexOf((card(a[0].id)?.f||'?')[0])-FR.indexOf((card(b[0].id)?.f||'?')[0])||cname(a[0]).localeCompare(cname(b[0]),'de')};
   const order=cs.map((e,i)=>[e,i]).filter(([e])=>(!q||lhit(e,q))&&(!lF.nv||(e.id&&!e.s))).sort(LS[lF.s]||LS.name);
-  t.innerHTML=cs.length?`<table class="lt"><thead><tr><th>Anz.</th><th>Karte</th><th>Version (Set · Rarität)</th><th class="num">Preis/Stk</th><th class="num">Summe</th><th></th></tr></thead><tbody>${(lF.g?grouped(order):order.map(x=>({row:x}))).map(o=>o.h?o.h:(([e,i])=>`<tr data-i="${i}"${LASTADD&&LASTADD.loc===curLoc&&sameV(e,LASTADD.n)?' class="just"':''}>
-  <td><input class="q" type="number" ${isDeck(curLoc)?'min="1" max="3"':'min="0"'} inputmode="numeric" value="${esc(e.q)}" data-f="q" aria-label="Anzahl"></td><td><span class="cn">${e.id?`<button type="button" class="artb" data-a="art" title="Artwork wählen oder hochladen">${thumbImg(artId(e))}${artsOf(e.id).length>1?'<b>AA</b>':''}</button>`:''}${cellName(e)}</span>${e.pr?prodInh(e):''}</td>
+  t.innerHTML=cs.length?`<table class="lt"><thead><tr><th>Anz.</th><th>Karte</th><th>Version (Set · Rarität)</th><th class="num">Preis/Stk</th>${SHOW('kp')?'<th class="num">Kaufpreis/Stk</th>':''}<th class="num">Summe</th><th></th></tr></thead><tbody>${(lF.g?grouped(order):order.map(x=>({row:x}))).map(o=>o.h?o.h:(([e,i])=>`<tr data-i="${i}" class="${SHOW('just')&&LASTADD&&LASTADD.loc===curLoc&&sameV(e,LASTADD.n)?'just':''}${e.mi?' miss':''}">
+  <td><input class="q" type="number" ${isDeck(curLoc)?'min="1" max="3"':'min="0"'} inputmode="numeric" value="${esc(e.q)}" data-f="q" aria-label="Anzahl"></td><td><span class="cn">${e.id&&SHOW('thumbs')?`<button type="button" class="artb" data-a="art" title="Artwork wählen oder hochladen">${thumbImg(artId(e))}${artsOf(e.id).length>1?'<b>AA</b>':''}</button>`:''}${cellName(e)}</span>${e.mi?'<small class="misst">fehlt noch</small>':''}${e.lf?`<small class="lent">ausgeliehen aus ${esc(LOCS.get(e.lf)?.name||'gelöschter Liste')}</small>`:''}${e.pr?prodInh(e):''}</td>
   <td>${e.id?verSel(e):''}${lcSel(e)}</td>
-  <td class="num"><input class="pr" inputmode="decimal" value="${e.p!=null?esc(String(e.p).replace('.',',')):''}" placeholder="${esc(unit({...e,p:null}).toFixed(2).replace('.',','))}" data-f="p" aria-label="Eigener Preis"></td>
-  <td class="num eur">${esc(eur(unit(e)*e.q))}</td><td class="num">${e.id||e.pr||e.z?'':'<button type="button" class="sm rw" data-a="map">Zuordnen</button>'}${isDeck(curLoc)&&(e.id)?`<button type="button" class="sm ghost rw sdb${e.sd?' on':''}" data-a="sd" title="${e.sd?'Zurück ins Main/Extra Deck':'Ins Side Deck'}">${e.sd?'↩ Main':'Side'}</button>`:''}${isDeck(curLoc)?'':'<button type="button" class="sm ghost rw" data-a="mv" aria-label="Verschieben">Verschieben</button>'}<button type="button" class="sm ghost rw" data-a="rm" aria-label="Entfernen">✕</button></td></tr>`)(o.row)).join('')}</tbody></table>
+  <td class="num"><input class="pr" inputmode="decimal" value="${e.p!=null?esc(String(e.p).replace('.',',')):''}" placeholder="${esc(unit({...e,p:null}).toFixed(2).replace('.',','))}" data-f="p" aria-label="Eigener Preis"></td>${SHOW('kp')?`<td class="num"><input class="pr" inputmode="decimal" value="${e.kp!=null?esc(String(e.kp).replace('.',',')):''}" placeholder="–" data-f="kp" aria-label="Kaufpreis pro Stück"></td>`:''}
+  <td class="num eur">${e.mi?'<span class="mut">–</span>':esc(eur(unit(e)*e.q))}</td><td class="num">${e.lf?'<button type="button" class="sm rw" data-a="ret" title="Zurück in die Liste, aus der die Karte ausgeliehen ist">↩ Zurückgeben</button>':''}<button type="button" class="sm ghost rw mib${e.mi?' on':''}" data-a="mi" title="${e.mi?'Habe ich jetzt':'Als fehlend markieren (Soll-Liste)'}">${e.mi?'Fehlt':'Fehlt?'}</button>${e.id||e.pr||e.z?'':'<button type="button" class="sm rw" data-a="map">Zuordnen</button>'}${isDeck(curLoc)&&(e.id)?`<button type="button" class="sm ghost rw sdb${e.sd?' on':''}" data-a="sd" title="${e.sd?'Zurück ins Main/Extra Deck':'Ins Side Deck'}">${e.sd?'↩ Main':'Side'}</button>`:''}${isDeck(curLoc)?'':'<button type="button" class="sm ghost rw" data-a="mv" aria-label="Verschieben">Verschieben</button>'}<button type="button" class="sm ghost rw" data-a="rm" aria-label="Entfernen">✕</button></td></tr>`)(o.row)).join('')}</tbody></table>
   <p class="mut" style="font-size:14px">Wähle pro Zeile die Version (Set-Code und Rarität), dann gilt der Cardmarket-Preistrend genau dieses Drucks. Ohne Auswahl zählt die günstigste Version. „≈“ heißt: Cardmarket führt mehrere Raritäten im selben Set, die Zuordnung ist geschätzt. Ein eigener Preis im Preisfeld hat immer Vorrang.</p>`:'<p class="mut">Noch keine Karten. Füge oben einzelne Karten hinzu oder füge eine ganze Liste ein.</p>';
   if(!canWrite)for(const i of t.querySelectorAll('input,select'))i.disabled=true;
   delete t.dataset.dirty;
@@ -444,7 +461,7 @@ document.addEventListener('mousedown',e=>{const fx=e.target.closest('.vac .vfix'
 document.addEventListener('focusout',e=>{if(e.target!==VS.inp)return;const inp=VS.inp;setTimeout(()=>{if(document.activeElement===inp)return;if(inp.dataset.o!=null)inp.value=inp.dataset.o;if(VS.inp===inp){VS.res=[];vsShow();VS.inp=null}
   const t=$('#ltab');if(t&&t.dataset.dirty&&!t.contains(document.activeElement))drawLoc(true)},150)});
 document.addEventListener('change',e=>{const el=e.target,tr=el.closest('#ltab tr[data-i]');if(!tr||!el.dataset.f)return;const i=+tr.dataset.i,f=el.dataset.f;
-  editCards(curLoc,cs=>{const c=cs[i];if(!c)return;if(f==='q'){c.q=Math.max(0,parseInt(el.value)||0);if(isDeck(curLoc)){c.q=Math.min(3,Math.max(1,c.q));if(el.value!==''&&+el.value!==c.q)el.value=c.q}}else if(f==='lg'||f==='c'){if(el.value)c[f]=el.value;else delete c[f]}else if(f==='v')applyVer(c,el.value);else{const v=parseFloat(el.value.replace(',','.'));if(isNaN(v))delete c.p;else c.p=v}});
+  editCards(curLoc,cs=>{const c=cs[i];if(!c)return;if(f==='q'){c.q=Math.max(0,parseInt(el.value)||0);if(isDeck(curLoc)){c.q=Math.min(3,Math.max(1,c.q));if(el.value!==''&&+el.value!==c.q)el.value=c.q}}else if(f==='lg'||f==='c'){if(el.value)c[f]=el.value;else delete c[f]}else if(f==='v')applyVer(c,el.value);else if(f==='kp'){const v=parseFloat(el.value.replace(',','.'));if(isNaN(v))delete c.kp;else c.kp=v}else{const v=parseFloat(el.value.replace(',','.'));if(isNaN(v))delete c.p;else c.p=v}});
   drawLoc(f==='v'||f==='lg'||f==='c');
 });
 document.addEventListener('focusout',()=>setTimeout(()=>{const t=$('#ltab');if(t?.dataset.dirty&&!t.contains(document.activeElement))drawLoc(true)},0));
@@ -459,6 +476,8 @@ document.addEventListener('click',e=>{
     openDlg(`<h2>${x.sd?'Zurück ins Main/Extra Deck':'Ins Side Deck'}</h2><p style="margin:0">${esc(cname(x))}: wie viele der ${q} Exemplare?</p><div class="row">${Array.from({length:q},(_,k)=>`<button type="button" class="${k===q-1?'pri':''}" data-n="${k+1}">${k+1}</button>`).join('')}<span class="sp"></span><button value="x" formnovalidate>Abbrechen</button></div>`,null);
     for(const bb of document.querySelectorAll('#dlgf [data-n]'))bb.onclick=()=>{$('#dlg').close();mv(+bb.dataset.n)};return}
   if(b.dataset.a==='art'){artDlg(i);return}
+  if(b.dataset.a==='mi'){editCards(curLoc,cs=>{const c=cs[i];if(!c)return;if(c.mi)delete c.mi;else c.mi=1;const ex=cs.find((y,j)=>j!==i&&sameV(y,c));if(ex){ex.q=(+ex.q||0)+(+c.q||0);cs.splice(i,1)}});drawLoc(true);return}
+  if(b.dataset.a==='ret'){returnCard(curLoc,i);return}
   if(b.dataset.a==='rm')editCards(curLoc,cs=>cs.splice(i,1)),drawLoc(true);else if(b.dataset.a==='map')mapDlg(curLoc,i);else moveDlg(curLoc,i);
 });
 function artDlg(i){const x=locCards(curLoc)[i];if(!x?.id)return;const L=artsOf(x.id),cur=artId(x),code=x.s,main=+(ALT[x.id]||x.id);
@@ -481,14 +500,17 @@ function artDlg(i){const x=locCards(curLoc)[i];if(!x?.id)return;const L=artsOf(x
     choose(k);toast('Eigenes Artwork gespeichert')}catch(err){toast('Bild konnte nicht gelesen werden')}}}
 function shrinkImg(f){return new Promise((ok,no)=>{const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{const W=240,H=350,cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d');
   const r=Math.max(W/im.width,H/im.height),w=im.width*r,h=im.height*r;g.drawImage(im,(W-w)/2,(H-h)/2,w,h);URL.revokeObjectURL(u);ok(cv.toDataURL('image/jpeg',.82))};im.onerror=()=>{URL.revokeObjectURL(u);no()};im.src=u})}
+function returnCard(at,i){const e=locCards(at)[i];if(!e?.lf)return;const to=e.lf;if(!LOCS.has(to)){toast('Die Ursprungsliste gibt es nicht mehr');editCards(at,cs=>{if(cs[i])delete cs[i].lf});drawLoc(true);return}
+  const ne={...e};delete ne.lf;editCards(to,cs=>{const t=cs.find(x=>sameV(x,ne));if(t)t.q=(+t.q||0)+(+e.q||0);else cs.push(ne)});editCards(at,cs=>cs.splice(i,1));drawLoc(true);if(route()==='auswertung')render();toast((+e.q||0)+'× zurück nach '+LOCS.get(to).name)}
 function moveDlg(from,i){
   const e=locCards(from)[i];if(!e)return;const others=[...LOCS.entries()].filter(([id])=>id!==from).sort((a,b)=>a[1].name.localeCompare(b[1].name,'de'));
   if(!others.length){toast('Lege zuerst eine zweite Liste an');return}
   openDlg(`<h2>${esc(cname(e))} verschieben</h2><label>Anzahl<input name="q" type="number" min="1" max="${esc(e.q)}" value="${esc(e.q)}"></label>
   <label>Nach<select name="to">${others.map(([id,l])=>`<option value="${esc(id)}">${esc(l.name)} (${esc(KINDS[l.kind]||'')})</option>`).join('')}</select></label>
+  ${e.lf?'':'<label class="row" style="gap:8px"><input type="checkbox" name="lend" style="width:auto;min-height:auto"> Nur ausleihen (die Karte merkt sich, woher sie kommt, und lässt sich zurückgeben)</label>'}
   <div class="row"><span class="sp"></span><button value="x" formnovalidate>Abbrechen</button><button class="pri" value="ok">Verschieben</button></div>`,f=>{
-    const q=Math.min(+e.q,Math.max(1,parseInt(f.q.value)||1)),to=f.to.value;
-    editCards(to,cs=>{const t=cs.find(x=>sameV(x,e));if(t)t.q=(+t.q||0)+q;else{const n={...e,q};cs.push(n)}});
+    const q=Math.min(+e.q,Math.max(1,parseInt(f.q.value)||1)),to=f.to.value,ne={...e};if(f.lend?.checked)ne.lf=from;else if(ne.lf===to)delete ne.lf;
+    editCards(to,cs=>{const t=cs.find(x=>sameV(x,ne));if(t)t.q=(+t.q||0)+q;else cs.push({...ne,q})});
     editCards(from,cs=>{const c=cs[i];if(!c)return;c.q-=q;if(c.q<=0)cs.splice(i,1)});drawLoc(true);toast(q+'× verschoben nach '+LOCS.get(to).name);
   });
 }
@@ -555,7 +577,7 @@ function tipHtml(id,art){const c=card(id),m=+(ALT[id]||id),t=TEXTS?.[m]||TEXTS?.
 const TIP={el:null,id:0,art:0};
 function tipPlace(x,y){const el=TIP.el;if(!el)return;const w=el.offsetWidth,h=el.offsetHeight;let l=x+18,t=y+14;if(l+w>innerWidth-8)l=Math.max(8,x-w-18);if(t+h>innerHeight-8)t=Math.max(8,innerHeight-h-8);el.style.left=l+'px';el.style.top=t+'px'}
 {
-  document.addEventListener('pointerover',e=>{if(e.pointerType!=='mouse')return;const n=e.target.closest?.('[data-cid]');if(!n){if(TIP.el&&!e.target.closest?.('#ctip')){TIP.el.remove();TIP.el=null;TIP.id=0}return}
+  document.addEventListener('pointerover',e=>{if(e.pointerType!=='mouse'||!SHOW('tip'))return;const n=e.target.closest?.('[data-cid]');if(!n){if(TIP.el&&!e.target.closest?.('#ctip')){TIP.el.remove();TIP.el=null;TIP.id=0}return}
     const id=+n.dataset.cid,art=n.dataset.art||'';if(TIP.el&&TIP.id===id&&TIP.art===art)return;TIP.id=id;TIP.art=art;
     if(!TIP.el){TIP.el=document.createElement('div');TIP.el.id='ctip';TIP.el.className='ctip';document.body.append(TIP.el)}
     TIP.el.innerHTML=tipHtml(id,AN(art||0)||0);tipPlace(e.clientX,e.clientY);
@@ -563,7 +585,7 @@ function tipPlace(x,y){const el=TIP.el;if(!el)return;const w=el.offsetWidth,h=el
   document.addEventListener('mousemove',e=>{if(TIP.el)tipPlace(e.clientX,e.clientY)},{passive:true});
   addEventListener('scroll',()=>{if(TIP.el){TIP.el.remove();TIP.el=null;TIP.id=0}},{passive:true});
 }
-function againPop(name,q,more){let el=$('#again');clearTimeout(againPop.t);if(!name){el?.remove();return}
+function againPop(name,q,more){let el=$('#again');clearTimeout(againPop.t);if(!name||!SHOW('again')){el?.remove();return}
   if(!el){el=document.createElement('div');el.id='again';el.className='again';document.body.append(el)}
   const place=()=>{const r=$('#add')?.getBoundingClientRect();if(!r){el.remove();return}el.style.left=(r.left+scrollX)+'px';el.style.top=(r.bottom+scrollY+6)+'px'};
   const draw=q=>{el.innerHTML=`<span>„${esc(name)}“ · jetzt <b>${q}×</b> in der Liste</span><button type="button" class="pri">+1 weitere Kopie</button>`;
@@ -596,6 +618,103 @@ function vSuche(v){
     (not.length||notP.length?`<h3 style="margin:24px 0 8px">Nicht in der Sammlung</h3><table><tbody>${not.map(c=>`<tr><td><span class="cn">${thumbImg(c.id)}${cellName({id:c.id})}</span></td><td class="num eur">${esc(eur(mkt(c.id)))}</td></tr>`).join('')}${notP.map(p=>`<tr><td><span class="cn"><span class="pico">📦</span><span>${esc(p[1])}<small>Produkt · ${esc(p[2])}</small></span></span></td><td class="num eur">${p[3]!=null?esc(eur(p[3])):'kein Preis'}</td></tr>`).join('')}</tbody></table>`:'')};
   draw();$('#sq').oninput=e=>{sQ=e.target.value;draw()};$('#ss').onchange=e=>{sS=e.target.value;draw()};$('#smin').oninput=e=>{sMin=e.target.value;draw()};$('#srar').onchange=e=>{sR=e.target.value;draw()};$('#sq').focus();
 }
+/* ---------- Preisbewegungen (aus Cardmarket-Durchschnitten) ---------- */
+function moves(){const ref=ALRM().ref,out=[];
+  for(const h of allHoldings()){const e=h.e;if(!e.id||(e.p!=null&&e.p!==''))continue;const pid=estPid(e),a=pid&&AVG[pid];if(!a||!a[ref])continue;
+    const r=prints(e.id).find(x=>x[3]===pid),now=PRICES['p'+pid]!=null?PRICES['p'+pid]:r?.[4],old=a[ref];if(!now||!old||now/old>8||old/now>8)continue;/* Ausreißer in der Cardmarket-Liste ignorieren */const f=adjF(e),d=(now-old)*f;out.push({h,now:now*f,old:old*f,d,dt:d*h.q,pc:(now-old)/old*100})}
+  return out}
+const REFN=['dem Ø von gestern','dem Ø der letzten 7 Tage','dem Ø der letzten 30 Tage'];
+function alarmList(){const A=ALRM();return moves().filter(m=>Math.abs(m.pc)>=A.p&&m.now>=A.min)}
+/* ---------- Auswertungen ---------- */
+let AF={t:'moves',any:false,sq:''};
+const ATABS=[['moves','Preisbewegungen'],['fehl','Fehlkarten & Ausgeliehen'],['tausch','Tausch & Verkauf'],['sets','Set-Fortschritt'],['kauf','Kaufpreise'],['log','Änderungen']];
+function vAusw(v){if(!ATABS.some(t=>t[0]===AF.t))AF.t='moves';
+  v.innerHTML=`<h2 style="margin:0 0 12px">Auswertungen</h2><div class="tabs">${ATABS.map(([k,n])=>`<button type="button" class="${AF.t===k?'pri':'ghost'}" data-at="${k}">${n}</button>`).join('')}</div><div id="aus"></div>`;
+  for(const b of v.querySelectorAll('[data-at]'))b.onclick=()=>{AF.t=b.dataset.at;vAusw(v)};
+  const el=$('#aus');({moves:aMoves,fehl:aFehl,tausch:aTausch,sets:aSets,kauf:aKauf,log:aLog})[AF.t](el)}
+const hName=h=>`<td>${cellName(h.e)}</td>`;
+const where=h=>h.locs.map(([lid,q])=>`<a href="#ort-${esc(lid)}">${esc(LOCS.get(lid)?.name)}</a> ×${q}`).join(', ');
+function aMoves(el){const A=ALRM(),M=moves();if(!M.length){el.innerHTML='<p class="mut">Noch keine Vergleichswerte geladen.</p>';return}
+  const up=M.filter(m=>m.dt>0).sort((a,b)=>b.dt-a.dt).slice(0,25),dn=M.filter(m=>m.dt<0).sort((a,b)=>a.dt-b.dt).slice(0,25),sum=M.reduce((a,m)=>a+m.dt,0),al=alarmList();
+  const tb=L=>`<table class="stack"><thead><tr><th>Karte</th><th class="num">Anz.</th><th class="num">vorher</th><th class="num">jetzt</th><th class="num">Änderung</th></tr></thead><tbody>${L.map(m=>`<tr>${hName(m.h)}<td class="num">${m.h.q}</td><td class="num">${esc(eur(m.old))}</td><td class="num">${esc(eur(m.now))}</td><td class="num ${m.d>=0?'up':'dn'}">${m.d>=0?'+':''}${esc(eur(m.dt))} <small>(${m.pc>=0?'+':''}${m.pc.toFixed(0)} %)</small></td></tr>`).join('')||'<tr><td class="mut">Keine</td></tr>'}</tbody></table>`;
+  el.innerHTML=`<div class="row" style="margin-bottom:10px"><label class="row" style="gap:8px;flex:0 0 auto">Vergleich mit<select id="mref" style="width:auto">${REFN.map((n,i)=>`<option value="${i}"${A.ref===i?' selected':''}>${n.replace('dem ','')}</option>`).join('')}</select></label><span class="mut">Summe aller Änderungen: <b class="${sum>=0?'up':'dn'}">${sum>=0?'+':''}${esc(eur(sum))}</b></span></div>
+  ${al.length?`<div class="note">Preisalarm: ${al.length} Karte${al.length>1?'n':''} ändert sich um mindestens ${A.p} % (ab ${esc(eur(A.min))} Stückwert). Schwelle unter <a href="#einstellungen">Einstellungen</a>.</div>`:''}
+  <div class="grid2"><section><h3>Gewinner</h3>${tb(up)}</section><section><h3>Verlierer</h3>${tb(dn)}</section></div>
+  <p class="mut" style="font-size:14px">Verglichen wird der heutige Cardmarket-Preistrend mit ${REFN[A.ref]} (Cardmarket-Preisliste), jeweils mit deinen Abschlägen für Zustand und Sprache. Karten mit eigenem Preis sind ausgenommen.</p>`;
+  $('#mref').onchange=e=>{UI.alarm={...A,ref:+e.target.value};saveUI();aMoves(el)}}
+function aFehl(el){const F=[],B=[];
+  for(const [lid] of LOCS)locCards(lid).forEach((e,i)=>{if(e.mi)F.push({lid,e,i});if(e.lf)B.push({lid,e,i})});
+  const have=(e,skip)=>{const m=+(ALT[e.id]||e.id),r=[];if(!e.id)return '';for(const [lid,l] of LOCS){if(lid===skip)continue;const n=locCards(lid).reduce((a,x)=>a+(x.id&&+(ALT[x.id]||x.id)===m?qo(x):0),0);if(n)r.push(`<a href="#ort-${esc(lid)}">${esc(l.name)}</a> ×${n}`)}return r.join(', ')||'<span class="mut">nirgends</span>'};
+  el.innerHTML=`<section><h3>Fehlkarten <span class="mut">(${F.reduce((a,x)=>a+(+x.e.q||0),0)})</span></h3><p class="mut" style="margin-top:0;font-size:14px">Karten, die in einer Liste als „Fehlt“ markiert sind (Soll-Liste). Rechts siehst du, wo du die Karte schon hast.</p>
+  <table class="stack"><thead><tr><th>Karte</th><th class="num">Anz.</th><th>Fehlt in</th><th>Vorhanden in</th><th class="num">Preis/Stk</th></tr></thead><tbody>${F.sort((a,b)=>cname(a.e).localeCompare(cname(b.e),'de')).map(x=>`<tr><td>${cellName(x.e)}</td><td class="num">${x.e.q}</td><td><a href="#ort-${esc(x.lid)}">${esc(LOCS.get(x.lid).name)}</a></td><td>${have(x.e,x.lid)}</td><td class="num">${esc(eur(unit(x.e)))}</td></tr>`).join('')||'<tr><td class="mut">Keine fehlenden Karten markiert.</td></tr>'}</tbody></table>
+  ${F.length?`<p class="mut">Zum Nachkaufen fehlen Karten für zusammen <b class="eur">${esc(eur(F.reduce((a,x)=>a+unit(x.e)*(+x.e.q||0),0)))}</b>.</p>`:''}</section>
+  <section style="margin-top:24px"><h3>Ausgeliehen <span class="mut">(${B.reduce((a,x)=>a+(+x.e.q||0),0)})</span></h3><table class="stack"><thead><tr><th>Karte</th><th class="num">Anz.</th><th>Liegt in</th><th>Gehört in</th><th></th></tr></thead><tbody>${B.map(x=>`<tr><td>${cellName(x.e)}</td><td class="num">${x.e.q}</td><td><a href="#ort-${esc(x.lid)}">${esc(LOCS.get(x.lid).name)}</a></td><td>${LOCS.has(x.e.lf)?`<a href="#ort-${esc(x.e.lf)}">${esc(LOCS.get(x.e.lf).name)}</a>`:'<span class="mut">gelöscht</span>'}</td><td class="num">${canWrite?`<button type="button" class="sm" data-ret="${esc(x.lid)}|${x.i}">↩ Zurückgeben</button>`:''}</td></tr>`).join('')||'<tr><td class="mut">Nichts ausgeliehen. Beim Verschieben einer Karte kannst du „Nur ausleihen“ wählen.</td></tr>'}</tbody></table></section>`;
+  for(const b of el.querySelectorAll('[data-ret]'))b.onclick=()=>{const [lid,i]=b.dataset.ret.split('|');returnCard(lid,+i);aFehl(el)}}
+function tradeList(){const T=TRD(),by=new Map();
+  for(const [lid,l] of LOCS)for(const e of locCards(lid)){if(!e.id||e.mi)continue;const m=+(ALT[e.id]||e.id);if(!by.has(m))by.set(m,{tot:0,deck:0,out:[]});const g=by.get(m),q=+e.q||0;g.tot+=q;if(l.kind==='deck')g.deck+=q;else g.out.push({lid,e,q})}
+  const R=[];for(const [m,g] of by){let sur=Math.min(g.tot-g.deck,g.tot-Math.max(T.keep,g.deck));if(sur<=0)continue;
+    for(const o of g.out.sort((a,b)=>unit(a.e)-unit(b.e))){if(sur<=0)break;const n=Math.min(sur,o.q);sur-=n;if(unit(o.e)>=T.min)R.push({...o,n,u:unit(o.e)})}}
+  return R.sort((a,b)=>b.u*b.n-a.u*a.n)}
+function aTausch(el){const T=TRD(),R=tradeList(),sum=R.reduce((a,r)=>a+r.u*r.n,0);
+  el.innerHTML=`<p class="mut" style="margin-top:0">Karten außerhalb deiner Decks, von denen du mehr als <b>${T.keep}</b> hast (Decks zählen mit), ab <b>${esc(eur(T.min))}</b> pro Stück. Beides änderst du unter <a href="#einstellungen">Einstellungen</a>.</p>
+  <div class="row" style="margin-bottom:10px"><b>${R.reduce((a,r)=>a+r.n,0)}</b>&nbsp;Karten · <b class="eur">${esc(eur(sum))}</b><span class="sp"></span><button id="tcsv"${R.length?'':' disabled'}>Als CSV exportieren</button></div>
+  <table class="stack"><thead><tr><th>Karte</th><th class="num">Übrig</th><th>Liegt in</th><th class="num">Preis/Stk</th><th class="num">Summe</th></tr></thead><tbody>${R.map(r=>`<tr><td>${cellName(r.e)}</td><td class="num">${r.n}</td><td><a href="#ort-${esc(r.lid)}">${esc(LOCS.get(r.lid).name)}</a></td><td class="num">${esc(eur(r.u))}</td><td class="num eur">${esc(eur(r.u*r.n))}</td></tr>`).join('')||'<tr><td class="mut">Keine überzähligen Karten.</td></tr>'}</tbody></table>`;
+  const b=$('#tcsv');if(b)b.onclick=()=>{const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',L=['Name;Deutscher Name;Set-Code;Rarität;Sprache;Zustand;Anzahl;Preis/Stk;Liegt in'];
+    for(const r of R){const c=card(r.e.id);L.push([cname(r.e),c?.de||'',r.e.s||'',r.e.ra||'',lgOf(r.e),r.e.c||'NM',r.n,r.u.toFixed(2).replace('.',','),LOCS.get(r.lid).name].map(q).join(';'))}
+    save(new Blob(['﻿'+L.join('\r\n')],{type:'text/csv'}),'Tauschliste '+today()+'.csv')}}
+function aSets(el){const own=new Set(),ownId=new Set();for(const [lid] of LOCS)for(const e of locCards(lid)){if(!e.id||e.mi)continue;if(e.s)own.add(e.s);ownId.add(+(ALT[e.id]||e.id))}
+  const S=[];for(let si=0;si<SETS.length;si++){const L=setCards(si);if(!L.length)continue;const codes=new Map();for(const [id,r] of L)if(!codes.has(r[0]))codes.set(r[0],id);
+    let n=0;const miss=[];for(const [code,id] of codes){if(AF.any?ownId.has(+(ALT[id]||id)):own.has(code))n++;else miss.push([code,id])}if(n)S.push({si,n,t:codes.size,miss})}
+  const q=norm(AF.sq);const L=S.filter(x=>!q||norm(SETS[x.si]).includes(q)).sort((a,b)=>b.n/b.t-a.n/a.t||b.n-a.n);
+  el.innerHTML=`<div class="row" style="margin-bottom:10px"><input id="ssq" placeholder="Set suchen…" value="${esc(AF.sq)}" style="flex:1 1 200px"><label class="row" style="gap:6px;flex:0 0 auto"><input type="checkbox" id="sany" style="width:auto;min-height:auto"${AF.any?' checked':''}> jede Version der Karte zählt</label></div>
+  <p class="mut" style="margin-top:0;font-size:14px">${AF.any?'Eine Karte zählt als vorhanden, wenn du sie in irgendeiner Version hast.':'Eine Karte zählt als vorhanden, wenn du genau diesen Set-Code eingetragen hast.'} Es erscheinen nur Sets, aus denen du mindestens eine Karte hast.</p>
+  ${L.map(x=>`<details class="setp"><summary><span>${esc(SETS[x.si])}</span><span class="pbar"><i style="width:${(x.n/x.t*100).toFixed(1)}%"></i></span><span class="num">${x.n}/${x.t} · ${Math.floor(x.n/x.t*100)} %</span></summary>${x.miss.length?`<ul class="setm">${x.miss.map(([code,id])=>`<li><span class="mut">${esc(code)}</span> <span data-cid="${+id}">${esc(card(id)?.en||'#'+id)}</span></li>`).join('')}</ul>`:'<p class="up">Komplett!</p>'}</details>`).join('')||'<p class="mut">Keine Sets gefunden.</p>'}`;
+  $('#ssq').oninput=e=>{AF.sq=e.target.value;const p=e.target.selectionStart;aSets(el);const i=$('#ssq');i.focus();i.setSelectionRange(p,p)};$('#sany').onchange=e=>{AF.any=e.target.checked;aSets(el)}}
+function invest(){let k=0,w=0,n=0;const R=[];for(const [lid] of LOCS)for(const e of locCards(lid)){if(e.kp==null||e.mi)continue;const q=+e.q||0,u=unit(e);k+=e.kp*q;w+=u*q;n+=q;R.push({lid,e,q,u,g:(u-e.kp)*q})}return {k,w,n,R}}
+function aKauf(el){const I=invest(),g=I.w-I.k;
+  el.innerHTML=I.n?`<div class="kpis"><div class="kpi"><span>Bezahlt</span><b class="eur">${esc(eur(I.k))}</b></div><div class="kpi"><span>Heutiger Wert</span><b class="eur">${esc(eur(I.w))}</b></div><div class="kpi"><span>Gewinn/Verlust</span><b class="${g>=0?'up':'dn'}">${g>=0?'+':''}${esc(eur(g))}</b></div><div class="kpi"><span>Karten mit Kaufpreis</span><b>${I.n}</b></div></div>
+  <table class="stack"><thead><tr><th>Karte</th><th class="num">Anz.</th><th>Liegt in</th><th class="num">Kaufpreis</th><th class="num">Wert</th><th class="num">Gewinn</th></tr></thead><tbody>${I.R.sort((a,b)=>b.g-a.g).map(r=>`<tr><td>${cellName(r.e)}</td><td class="num">${r.q}</td><td><a href="#ort-${esc(r.lid)}">${esc(LOCS.get(r.lid).name)}</a></td><td class="num">${esc(eur(r.e.kp))}</td><td class="num">${esc(eur(r.u))}</td><td class="num ${r.g>=0?'up':'dn'}">${r.g>=0?'+':''}${esc(eur(r.g))}</td></tr>`).join('')}</tbody></table>`
+  :`<p class="mut">Noch keine Kaufpreise erfasst. Schalte unter <a href="#einstellungen">Einstellungen</a> die Spalte „Kaufpreis“ ein und trage in deinen Listen ein, was du pro Stück bezahlt hast.</p>`}
+/* ---------- Änderungsprotokoll (settings-Zeilen 'log-…') ---------- */
+const LOGQ=[];let logT=0;
+function logChange(lid,before,after){const k=e=>[e.id||0,e.pr||0,e.n||'',e.s||'',e.ra||'',e.sd?1:0,e.mi?1:0].join('|'),m=new Map();
+  for(const e of before||[]){const x=k(e);m.set(x,{e,d:-(+e.q||0)})}for(const e of after||[]){const x=k(e);const o=m.get(x)||{e,d:0};o.d+=+e.q||0;o.e=e;m.set(x,o)}
+  const ch=[...m.values()].filter(o=>o.d).map(o=>[o.d,cname(o.e)+(o.e.s?' ('+o.e.s+')':'')+(o.e.sd?' [Side]':'')+(o.e.mi?' [fehlt]':'')]);if(!ch.length)return;
+  LOGQ.push({u:uname(),l:lid,ln:LOCS.get(lid)?.name||'',ch:ch.slice(0,30),more:Math.max(0,ch.length-30)});clearTimeout(logT);logT=setTimeout(flushLog,1500)}
+function logAct(t){LOGQ.push({u:uname(),t});clearTimeout(logT);logT=setTimeout(flushLog,500)}
+async function flushLog(){if(!SETTINGS_OK||!LOGQ.length)return;const rows=LOGQ.splice(0).map(v=>({key:'log-'+Date.now()+'-'+rid(),value:{...v,ts:Date.now()},upd:Date.now()}));await sb.from('settings').insert(rows)}
+async function aLog(el){el.innerHTML='<p class="mut">Lädt …</p>';const {data,error}=await sb.from('settings').select('*').like('key','log-%').order('upd',{ascending:false}).limit(300);
+  if(error){el.innerHTML='<p class="mut">Das Protokoll konnte nicht geladen werden.</p>';return}const D=(data||[]).filter(x=>/^log-/.test(x.key));
+  const fmt=t=>new Date(t).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'});
+  el.innerHTML=D.length?`<table class="stack"><thead><tr><th>Wann</th><th>Wer</th><th>Liste</th><th>Änderung</th></tr></thead><tbody>${D.map(({value:v})=>`<tr><td>${esc(fmt(v.ts))}</td><td>${esc(v.u||'')}</td><td>${v.l?(LOCS.has(v.l)?`<a href="#ort-${esc(v.l)}">${esc(LOCS.get(v.l).name)}</a>`:esc(v.ln||'')):''}</td><td>${v.t?esc(v.t):(v.ch||[]).map(([d,n])=>`<span class="${d>0?'up':'dn'}">${d>0?'+':''}${d}</span> ${esc(n)}`).join('<br>')+(v.more?`<br><span class="mut">und ${v.more} weitere</span>`:'')}</td></tr>`).join('')}</tbody></table><p class="mut" style="font-size:14px">Die letzten 300 Änderungen.</p>`:'<p class="mut">Noch keine Änderungen protokolliert. Ab jetzt wird jede Änderung an Listen hier festgehalten.</p>'}
+/* ---------- Backup ---------- */
+async function backupDl(){const {data:L,error:e1}=await sb.from('locs').select('*');const {data:S}=await sb.from('settings').select('*').not('key','like','log-%');if(e1){toast('Backup fehlgeschlagen: '+e1.message);return}
+  save(new Blob([JSON.stringify({app:'ygo-collection',v:1,date:new Date().toISOString(),locs:L,settings:(S||[]).filter(x=>!/^log-/.test(x.key))},null,1)],{type:'application/json'}),'YGO-Backup '+today()+'.json');logAct('Backup heruntergeladen')}
+async function backupRestore(f){let j;try{j=JSON.parse(await f.text())}catch(e){toast('Keine gültige Backup-Datei');return}
+  if(j.app!=='ygo-collection'||!Array.isArray(j.locs)){toast('Keine gültige Backup-Datei');return}
+  if(!confirm(`Backup vom ${fmtD(j.date)} mit ${j.locs.length} Listen wiederherstellen?\n\nListen aus dem Backup überschreiben die gleichnamigen (gleiche ID) in der App. Listen, die es nur in der App gibt, bleiben erhalten.`))return;
+  const {error}=await sb.from('locs').upsert(j.locs);if(error){toast('Fehler: '+error.message);return}
+  if(Array.isArray(j.settings)&&j.settings.length)await sb.from('settings').upsert(j.settings.filter(x=>!/^log-/.test(x.key)));
+  for(const l of j.locs)LOCS.set(l.id,l);pend.clear();await loadSettings();logAct(`Backup vom ${fmtD(j.date)} wiederhergestellt (${j.locs.length} Listen)`);render();updHeader();toast('Backup wiederhergestellt')}
+/* ---------- Einstellungen ---------- */
+function vSettings(v){const A=ALRM(),T=TRD(),X=JSON.parse(localStorage.getItem('ygo-xopt')||'{}');
+  v.innerHTML=`<h2 style="margin:0 0 4px">Einstellungen</h2><p class="mut" style="margin:0 0 18px">Anzeige und Design gelten für dieses Gerät, Tags, Zustand &amp; Sprache für alle Mitglieder.</p>
+  <div class="sets">
+  <section class="card"><h3>Konto &amp; Design</h3><div class="row"><span>Angemeldet als <b>${esc(uname())}</b></span></div><div class="row" style="margin-top:10px"><button type="button" id="s-acc">Konto &amp; Benutzername</button><button type="button" id="s-dsg">Design &amp; Farben</button>${ROLE==='owner'?'<a class="btn" href="#mitglieder">Mitglieder</a>':''}</div></section>
+  <section class="card"><h3>Sammlung</h3><div class="row"><button type="button" id="s-kinds" class="rw">Tags verwalten</button><button type="button" id="s-adj" class="rw">Zustand &amp; Sprache, Standard-Sprache</button></div></section>
+  ${OPTS.map(([g,L])=>`<section class="card"><h3>Anzeige: ${g}</h3>${L.map(([k,n])=>`<label class="tgl"><input type="checkbox" data-show="${k}"${SHOW(k)?' checked':''}><span>${n}</span></label>`).join('')}</section>`).join('')}
+  <section class="card"><h3>Preisalarm</h3><label>Hinweis ab einer Änderung von (%)<input type="number" id="s-ap" min="1" max="500" value="${A.p}"></label><label>Nur Karten ab einem Stückwert von (€)<input type="number" id="s-am" min="0" step="0.5" value="${A.min}"></label><label>Verglichen mit<select id="s-ar">${REFN.map((n,i)=>`<option value="${i}"${A.ref===i?' selected':''}>${n.replace('dem ','')}</option>`).join('')}</select></label></section>
+  <section class="card"><h3>Tausch &amp; Verkauf</h3><label>Pro Karte behalten (Decks zählen mit)<input type="number" id="s-tk" min="0" max="99" value="${T.keep}"></label><label>Erst ab Stückwert (€)<input type="number" id="s-tm" min="0" step="0.5" value="${T.min}"></label></section>
+  <section class="card"><h3>Export</h3><label>Standard-Anteil vom Marktpreis bei PDF/Excel (%)<input type="number" id="s-xp" min="1" max="200" value="${X.pct||70}"></label></section>
+  <section class="card"><h3>Daten</h3><p class="mut" style="margin-top:0;font-size:14px">Sichert alle Listen, Tags und Einstellungen in einer Datei. Lade ab und zu ein Backup herunter.</p><div class="row"><button type="button" id="s-bk">Backup herunterladen</button>${ROLE==='owner'?'<label class="btn" style="cursor:pointer">Backup wiederherstellen<input type="file" id="s-rs" accept=".json,application/json" style="display:none"></label>':''}<a class="btn ghost" href="#auswertung" id="s-log">Änderungsprotokoll</a></div></section>
+  </div>`;
+  $('#s-acc').onclick=()=>accDlg();$('#s-dsg').onclick=designDlg;$('#s-kinds').onclick=kindsDlg;$('#s-adj').onclick=adjDlg;$('#s-bk').onclick=backupDl;$('#s-log').onclick=()=>{AF.t='log'};
+  const rs=$('#s-rs');if(rs)rs.onchange=e=>{if(e.target.files[0])backupRestore(e.target.files[0]);e.target.value=''};
+  for(const c of v.querySelectorAll('[data-show]'))c.onchange=()=>{setShow(c.dataset.show,c.checked);updHeader()};
+  const num=(id,f)=>{$(id).onchange=e=>{const n=parseFloat(String(e.target.value).replace(',','.'));if(!isNaN(n)){f(n);saveUI()}}};
+  num('#s-ap',n=>UI.alarm={...ALRM(),p:Math.max(1,n)});num('#s-am',n=>UI.alarm={...ALRM(),min:Math.max(0,n)});$('#s-ar').onchange=e=>{UI.alarm={...ALRM(),ref:+e.target.value};saveUI()};
+  num('#s-tk',n=>UI.trade={...TRD(),keep:Math.max(0,Math.round(n))});num('#s-tm',n=>UI.trade={...TRD(),min:Math.max(0,n)});
+  $('#s-xp').onchange=e=>{const n=Math.max(1,Math.min(200,Math.round(+e.target.value||70)));localStorage.setItem('ygo-xopt',JSON.stringify({...JSON.parse(localStorage.getItem('ygo-xopt')||'{}'),pct:n}))}}
 function vHilfe(v){
   v.innerHTML=`<h2>So funktioniert es</h2><div style="max-width:70ch">
   <p><b>Listen</b> sind deine Decks, dein Staple Binder, die Kiste oder alles andere, wo Karten liegen. Jede Karte steht in genau einer Liste; mit „Verschieben“ wanderst du Karten z. B. vom Binder ins Deck.</p>
@@ -618,7 +737,18 @@ const KDEF={deck:'#d9773a',binder:'#1f9e8a',box:'#b5407e',other:'#8a8a8a'};
 const kdef=k=>CUSTOMK.find(c=>c.k===k)?.c||KB?.c?.[k]||KDEF[k]||'#8a8a8a';
 const PAL=['#e5484d','#f76b15','#d9773a','#f5c518','#a3c13a','#30a46c','#1f9e8a','#12a5c4','#3e8ef7','#6e56cf','#8e4ec6','#b5407e','#e93d82','#8d6e52','#8a8a8a','#3a3f4b'];
 let UI={};try{UI=JSON.parse(localStorage.getItem('ygo-ui')||'{}')}catch(e){}
-function applyUI(){setTimeout(fitBig,50);document.fonts?.ready.then(()=>fitBig());const r=document.documentElement;r.dataset.skin=UI.skin||'violett';if(UI.mode)r.dataset.theme=UI.mode;else delete r.dataset.theme;
+/* Anzeige-Einstellungen (pro Gerät): standardmäßig an, außer DEF_OFF */
+const DEF_OFF=new Set(['kp','jump']);
+function SHOW(k){if(k==='jump')return localStorage.getItem('ygo-jump')==='1';return DEF_OFF.has(k)?!!(UI.on||{})[k]:!(UI.hide||{})[k]}
+function setShow(k,v){if(k==='jump'){localStorage.setItem('ygo-jump',v?'1':'0');return}if(DEF_OFF.has(k)){UI.on={...(UI.on||{}),[k]:v}}else{const h={...(UI.hide||{})};if(v)delete h[k];else h[k]=true;UI.hide=h}saveUI()}
+const OPTS=[['Kopfbereich',[['chart','Wertverlauf-Diagramm'],['est','Geschätzter Verlauf vor dem ersten gespeicherten Tag'],['delta','Veränderung seit dem Vortag']]],
+  ['Listen',[['thumbs','Kartenbilder (mit Artwork-Auswahl)'],['tip','Großansicht mit Kartentext beim Überfahren mit der Maus'],['again','Feld „+1 weitere Kopie“ nach dem Hinzufügen'],['just','Zuletzt hinzugefügte Karte hervorheben'],['jump','Nach dem Hinzufügen zur neuen Karte springen'],['kp','Spalte Kaufpreis'],['bg','Deck-Hintergrund aus Artworks'],['pres','Anzeigen, wer gerade in derselben Liste ist']]],
+  ['Decks',[['ban','Banlist-Markierung (TCG)'],['dcheck','Deck-Check nach Turnierregeln']]],
+  ['Übersicht',[['ov-alarm','Hinweis bei starken Preisänderungen'],['ov-invest','Kaufpreis und Gewinn'],['ov-kinds','Wert nach Tag'],['ov-lists','Wertvollste Listen'],['ov-top','Wertvollste Karten'],['ov-moves','Größte Preisbewegungen']]],
+  ['Menü',[['nav-suche','Reiter „Kartensuche“'],['nav-aus','Reiter „Auswertungen“'],['nav-hilfe','Reiter „Hilfe“']]]];
+const ALRM=()=>({p:15,min:1,ref:1,...(UI.alarm||{})});  // ref: 0 = Ø gestern, 1 = Ø 7 Tage, 2 = Ø 30 Tage
+const TRD=()=>({keep:3,min:0.5,...(UI.trade||{})});
+function applyUI(){setTimeout(fitBig,50);$('#fig')?.classList.toggle('hide',!SHOW('chart'));for(const [k,h] of [['nav-suche','#suche'],['nav-aus','#auswertung'],['nav-hilfe','#hilfe']])document.querySelector(`#nav a[href="${h}"]`)?.classList.toggle('hide',!SHOW(k));document.fonts?.ready.then(()=>fitBig());const r=document.documentElement;r.dataset.skin=UI.skin||'violett';if(UI.mode)r.dataset.theme=UI.mode;else delete r.dataset.theme;
   for(const k in KINDS)r.style.setProperty('--k-'+k,(UI.kc||{})[k]||kdef(k));
   document.querySelector('meta[name=theme-color]')?.setAttribute('content',getComputedStyle(r).getPropertyValue('--band').trim()||'#241a30')}
 function saveUI(){localStorage.setItem('ygo-ui',JSON.stringify(UI));applyUI();if(typeof drawChart==='function')drawChart()}
@@ -641,8 +771,8 @@ applyUI();
 addEventListener('hashchange',()=>{curLoc=null;render();drawChart();scrollTo(0,0)});
 render();loadCards();
 function setRole(r){ROLE=r;canWrite=r==='owner'||r==='editor';document.body.classList.toggle('ro',!canWrite);
-  $('#navm').classList.toggle('hide',r!=='owner');$('#who').innerHTML=SESSION?`<span>${esc(uname())} · ${esc({owner:'Besitzer',editor:'Bearbeiter',viewer:'Leser'}[r]||'kein Zugriff')}</span><button id="dsg">Design</button><button id="acc">Konto</button>`:'';
-  if(SESSION){$('#dsg').onclick=designDlg;$('#acc').onclick=accDlg;if(!SESSION.user.user_metadata?.username&&!accAsked&&!localStorage.getItem('ygo-unskip')){accAsked=true;setTimeout(()=>{if(!SESSION?.user?.user_metadata?.username&&!$('#dlg').open)accDlg(true)},300)}}}
+  $('#navm').classList.toggle('hide',r!=='owner');$('#who').innerHTML=SESSION?`<span>${esc(uname())} · ${esc({owner:'Besitzer',editor:'Bearbeiter',viewer:'Leser'}[r]||'kein Zugriff')}</span><a class="btn gear" href="#einstellungen" title="Einstellungen" aria-label="Einstellungen">⚙</a>`:'';
+  if(SESSION){if(!SESSION.user.user_metadata?.username&&!accAsked&&!localStorage.getItem('ygo-unskip')){accAsked=true;setTimeout(()=>{if(!SESSION?.user?.user_metadata?.username&&!$('#dlg').open)accDlg(true)},300)}}}
 let accAsked=false;
 const uname=()=>SESSION?.user?.user_metadata?.username||'Konto';
 function accDlg(first){openDlg(`<h2>${first?'Wie möchtest du heißen?':'Konto'}</h2>${first?'<p class="mut" style="margin:0">Dieser Benutzername wird oben in der App angezeigt statt deiner E-Mail-Adresse.</p>':''}
@@ -652,7 +782,7 @@ function accDlg(first){openDlg(`<h2>${first?'Wie möchtest du heißen?':'Konto'}
   async f=>{const {data,error}=await sb.auth.updateUser({data:{username:f.un.value.trim()}});if(error){toast('Fehler: '+error.message);return}if(data?.user)SESSION={...SESSION,user:data.user};setRole(ROLE);lastPres='';trackPres();toast('Benutzername gespeichert')});
   if(first)$('#dlgf').querySelector('button[value=x]').addEventListener('click',()=>localStorage.setItem('ygo-unskip','1'));
   if(!first){$('#pwc').onclick=()=>{$('#dlg').close();pwDlg()};$('#out').onclick=async()=>{await sb.auth.signOut();location.reload()}}}
-async function loadSettings(){const {data,error}=await sb.from('settings').select('*');SETTINGS_OK=!error;if(error)return;const ko=(data||[]).find(x=>x.key==='korder')?.value;if(Array.isArray(ko)){KORDER=ko;localStorage.setItem('ygo-korder',JSON.stringify(ko))}const kb=(data||[]).find(x=>x.key==='kbase')?.value;if(kb){KB=kb;localStorage.setItem('ygo-kbase',JSON.stringify(kb))}const k=(data||[]).find(x=>x.key==='kinds');setKinds(k?.value);ART=(data||[]).find(x=>x.key==='art')?.value||{};ALIAS=(data||[]).find(x=>x.key==='alias')?.value||{};FZ=null;CUST={};for(const x of data||[])if(/^ca-/.test(x.key)&&x.value?.img)CUST[x.key]=x.value;localStorage.setItem('ygo-cust',JSON.stringify(CUST));const rf=(data||[]).find(x=>x.key==='rarfix')?.value;if(rf){RARFIX=rf;localStorage.setItem('ygo-rarfix',JSON.stringify(rf));PCACHE.clear()}const am=(data||[]).find(x=>x.key==='artmap')?.value;if(am){ARTMAP=am;localStorage.setItem('ygo-artmap',JSON.stringify(am))}const aj=(data||[]).find(x=>x.key==='adj')?.value;if(aj){ADJ=mergeAdj(aj);localStorage.setItem('ygo-adj',JSON.stringify(ADJ))}applyUI();const h=route();setArt(h.startsWith('ort-')?h.slice(4):null)}
+async function loadSettings(){const {data,error}=await sb.from('settings').select('*').not('key','like','log-%');SETTINGS_OK=!error;if(error)return;const ko=(data||[]).find(x=>x.key==='korder')?.value;if(Array.isArray(ko)){KORDER=ko;localStorage.setItem('ygo-korder',JSON.stringify(ko))}const kb=(data||[]).find(x=>x.key==='kbase')?.value;if(kb){KB=kb;localStorage.setItem('ygo-kbase',JSON.stringify(kb))}const k=(data||[]).find(x=>x.key==='kinds');setKinds(k?.value);ART=(data||[]).find(x=>x.key==='art')?.value||{};ALIAS=(data||[]).find(x=>x.key==='alias')?.value||{};FZ=null;CUST={};for(const x of data||[])if(/^ca-/.test(x.key)&&x.value?.img)CUST[x.key]=x.value;localStorage.setItem('ygo-cust',JSON.stringify(CUST));const rf=(data||[]).find(x=>x.key==='rarfix')?.value;if(rf){RARFIX=rf;localStorage.setItem('ygo-rarfix',JSON.stringify(rf));PCACHE.clear()}const am=(data||[]).find(x=>x.key==='artmap')?.value;if(am){ARTMAP=am;localStorage.setItem('ygo-artmap',JSON.stringify(am))}const aj=(data||[]).find(x=>x.key==='adj')?.value;if(aj){ADJ=mergeAdj(aj);localStorage.setItem('ygo-adj',JSON.stringify(ADJ))}applyUI();const h=route();setArt(h.startsWith('ort-')?h.slice(4):null)}
 async function saveKinds(list){const {error}=await sb.from('settings').upsert({key:'kinds',value:list,upd:Date.now()});if(error){toast('Speichern fehlgeschlagen: '+error.message);return false}setKinds(list);rerender();return true}
 function adjDlg(){
   const row=(g,[k,n])=>`<tr><td><span class="cn">${g==='l'?flag(k):condB(k)}&nbsp; <span class="mut">${esc(n)}</span></span></td><td class="num"><input class="pr" type="number" step="1" min="-100" max="100" data-g="${g}" data-k="${k}" value="${ADJ[g]?.[k]??0}"${canWrite?'':' disabled'}> %</td></tr>`;
@@ -714,7 +844,7 @@ async function start(){
   sb.channel('live').on('postgres_changes',{event:'*',schema:'public',table:'locs'},p=>{
     if(p.eventType==='DELETE')LOCS.delete(p.old.id);else{if(timers.has(p.new.id))return;LOCS.set(p.new.id,p.new)}
     const h=route();if(h.startsWith('ort-')&&curLoc===h.slice(4))drawLoc(false);else rerender();updHeader();snapHist();
-  }).on('postgres_changes',{event:'*',schema:'public',table:'hist'},()=>loadHist()).on('postgres_changes',{event:'*',schema:'public',table:'settings'},()=>loadSettings().then(()=>rerender())).subscribe();
+  }).on('postgres_changes',{event:'*',schema:'public',table:'hist'},()=>loadHist()).on('postgres_changes',{event:'*',schema:'public',table:'settings'},p=>{if(/^log-/.test(p.new?.key||p.old?.key||''))return;loadSettings().then(()=>rerender())}).subscribe();
 }
 function vSetup(v){v.innerHTML='<div class="note">Die App ist noch nicht mit einer Datenbank verbunden. Trage in <code>config.js</code> die Supabase-URL und den anon-Schlüssel ein (siehe README).</div>'}
 function vLogin(v){
