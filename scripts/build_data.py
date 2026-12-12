@@ -138,6 +138,12 @@ for rows in out.values():
         sn = setnames[r[2]]; d = sdate.get(sn, '')
         if d >= '2023-01-01' and xcnt[r[2]] <= 6 and not NOSP.search(sn) and 'Sneak Peek' not in sn:
             r[1] = ('Secret Rare' if d >= spd else 'Ultra Rare') + ' (Sneak Peek)'
+# Von Wladi bestaetigte Raritaeten einzelner Cardmarket-Produkte (Cardmarket nennt sie in der Gratisliste nicht)
+try: RFIX = {int(k): v for k, v in json.load(open(os.path.join(os.path.dirname(__file__), 'rarfix.json'))).items()}
+except Exception: RFIX = {}
+for rows in out.values():
+    for r in rows:
+        if r[3] in RFIX: r[1] = RFIX[r[3]]; r[5] = 1
 os.makedirs(OUT, exist_ok=True)
 stand = pgj.get('createdAt', '')[:10]
 json.dump({'v': stand, 'cards': cards, 'alt': alt}, open(os.path.join(OUT, 'cards.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
