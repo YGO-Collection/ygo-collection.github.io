@@ -305,3 +305,4 @@ dialog,.ac ul,.lcpop,#ctip{background-color:var(--card-solid,var(--card))}
 .tm td.win{font-weight:700;color:var(--acc)}.tm .tres{white-space:nowrap}.rbtns{display:inline-flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}.rbtns .sm{min-width:40px}
 .tsd tr.drop td{opacity:.5}.tchamp{font-size:20px}
 @media print{header,nav,#tedit,#tdel,#tcopy,#tprint,.rbtns,#tnext,#tend,.ttimer .row{display:none!important}}
+.tdk{display:grid;gap:10px}.tdk label span{display:block}

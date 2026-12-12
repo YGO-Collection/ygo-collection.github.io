@@ -856,11 +856,27 @@ async function vShare(v,code){v.innerHTML='<p class="mut">Lädt …</p>';if(!CAR
   $('#shtxt').onclick=()=>copyTxt(whText(D,F),'Text kopiert');$('#shimg').onclick=async()=>{try{dlBlob(await whPng(D,F),'Wants & Haves.png')}catch(e){toast(_t('Bild konnte nicht erstellt werden'))}}}
 /* ---------- Turniere (settings-Zeilen 'tour-<id>') ---------- */
 let TOURS={};try{TOURS=JSON.parse(localStorage.getItem('ygo-tours')||'{}')}catch(e){}
-const TFMT={swiss:'Swiss',ko:'K.-o. (Single Elimination)',rr:'Jeder gegen jeden (Round Robin)'};
+const TFMT={deck:'Deck K.O.',swiss:'Swiss',ko:'K.-o. (Single Elimination)',rr:'Jeder gegen jeden (Round Robin)'};
 async function saveTour(T,del){if(del)delete TOURS[T.id];else{T.upd=Date.now();TOURS[T.id]=T}localStorage.setItem('ygo-tours',JSON.stringify(TOURS));
   if(sb&&SETTINGS_OK!==false){const {error}=del?await sb.from('settings').delete().eq('key','tour-'+T.id):await sb.from('settings').upsert({key:'tour-'+T.id,value:T,upd:Date.now()});if(error)toast('Speichern fehlgeschlagen: '+error.message)}}
 const tP=(T,id)=>T.P.find(p=>p.id===id);
-const tPn=(T,id)=>id?esc(tP(T,id)?.n||'?'):'<i class="mut">Freilos</i>';
+const tD=(T,id)=>(T.D||[]).find(d=>d.id===id);
+const tPn=(T,id)=>{if(!id)return '<i class="mut">Freilos</i>';if(T.fmt==='deck'){const d=tD(T,id);return d?`${esc(d.n)} <small class="mut">${esc(tP(T,d.pl)?.n||'')}</small>`:'?'}return esc(tP(T,id)?.n||'?')};
+const tNm=(T,id)=>T.fmt==='deck'?(()=>{const d=tD(T,id);return d?`${d.n} (${tP(T,d.pl)?.n||''})`:'?'})():tP(T,id)?.n||'?';
+/* Deck-K.-o.: jede Runde neu auslosen, nie zwei Decks desselben Spielers gegeneinander (wenn vermeidbar), Spielerpaarungen möglichst gleich verteilt */
+function deckPair(T,ids){const own=id=>tD(T,id)?.pl;let best=null,bs=Infinity;
+  for(let t=0;t<400;t++){let L=shuffle(ids),by=null;const M=[];
+    if(L.length%2){const had=id=>T.R.some(R=>R.m.some(m=>m.a===id&&!m.b));const c=L.filter(id=>!had(id));by=(c.length?c:L)[0];L=L.filter(x=>x!==by)}
+    const pc={},cnt={};let bad=0;while(L.length){const a=L.shift();let bi=0,bsc=Infinity;L.forEach((b,i)=>{const k=[own(a),own(b)].sort().join();const sc=(own(a)===own(b)?100:0)+(pc[k]||0);if(sc<bsc){bsc=sc;bi=i}});
+      const b=L.splice(bi,1)[0];if(own(a)===own(b))bad++;const k=[own(a),own(b)].sort().join();pc[k]=(pc[k]||0)+1;M.push({a,b,ok:0})}
+    const v=Object.values(pc),sc=bad*1000+(v.length?Math.max(...v)-Math.min(...v):0);if(sc<bs){bs=sc;best=[...M,...(by?[{a:by,b:null,ok:1}]:[])]}if(!sc)break}
+  return {t:'d',m:best||[]}}
+const dWin=R=>R.m.map(m=>mRes(m)===1?m.a:mRes(m)===2?m.b:null).filter(Boolean);
+const dLabel=(R,i)=>{const n=R.m.reduce((a,m)=>a+(m.b?2:1),0);return n===2?_t('Finale'):n<=4&&n>2?_t('Halbfinale'):n<=8&&n>4&&i>0?_t('Viertelfinale'):_t('Runde *').replace('*',i+1)};
+function deckStats(T){const P=new Map(T.P.map(p=>[p.id,{p,w:0,l:0}])),D=new Map((T.D||[]).map(d=>[d.id,{d,w:0,l:0,r:-1}]));
+  T.R.forEach((R,i)=>{for(const m of R.m){for(const id of [m.a,m.b])if(id&&D.has(id))D.get(id).r=i;const r=mRes(m);if(r===null||!m.b)continue;const W=D.get(r===1?m.a:m.b),Lo=D.get(r===1?m.b:m.a);if(!W||!Lo)continue;W.w++;Lo.l++;P.get(W.d.pl)&&P.get(W.d.pl).w++;P.get(Lo.d.pl)&&P.get(Lo.d.pl).l++}});
+  const pl=[...P.values()].sort((a,b)=>b.w-a.w||a.l-b.l||a.p.n.localeCompare(b.p.n)),dk=[...D.values()].sort((a,b)=>b.r-a.r||b.w-a.w||a.d.n.localeCompare(b.d.n));return {pl,dk}}
+const pct=(w,l)=>w+l?Math.round(w/(w+l)*100)+' %':'–';
 /* Ergebnis einer Partie: 1 = a gewinnt, 2 = b gewinnt, 0 = unentschieden, null = offen */
 const mRes=m=>!m.b?1:m.ok?(m.ga>m.gb?1:m.gb>m.ga?2:0):null;
 function standings(T){const S=new Map(T.P.map(p=>[p.id,{p,mp:0,w:0,l:0,d:0,gw:0,gl:0,op:[],bye:0}]));
@@ -886,56 +902,81 @@ function rrSched(ids){const L=ids.slice();if(L.length%2)L.push(null);const n=L.l
 const swissN=n=>Math.max(1,Math.ceil(Math.log2(Math.max(2,n))));
 const tRoundDone=R=>R&&R.m.every(m=>mRes(m)!==null);
 function tStage(T){const L=T.R[T.R.length-1];if(T.done)return 'done';if(!L)return 'start';if(!tRoundDone(L))return 'play';
+  if(T.fmt==='deck')return dWin(L).length<=1?'final':'next';
   if(T.fmt==='ko'||L.t==='k')return L.m.length===1?'final':'next';
   if(T.fmt==='rr')return T.R.length>=(T.sched||[]).length?'final':'next';
   const sR=T.R.filter(R=>R.t==='s').length;return sR>=(T.rounds||swissN(T.P.length))?(T.cut&&!T.R.some(R=>R.t==='k')?'cut':'final'):'next'}
-function tAdvance(T){const st=tStage(T);if(st==='start'){if(T.fmt==='swiss')T.R.push(swissRound(T));else if(T.fmt==='ko')T.R.push(koStart(T,shuffle(T.P.filter(p=>!p.drop).map(p=>p.id))));else{T.sched=rrSched(shuffle(T.P.map(p=>p.id)));T.R.push({t:'r',m:T.sched[0]})}}
+function tAdvance(T){const st=tStage(T);if(T.fmt==='deck'&&st!=='final'){T.R.push(deckPair(T,st==='start'?(T.D||[]).map(d=>d.id):dWin(T.R[T.R.length-1])));T.tm={left:(T.min||40)*60000,run:0,end:0};return}if(st==='start'){if(T.fmt==='swiss')T.R.push(swissRound(T));else if(T.fmt==='ko')T.R.push(koStart(T,shuffle(T.P.filter(p=>!p.drop).map(p=>p.id))));else{T.sched=rrSched(shuffle(T.P.map(p=>p.id)));T.R.push({t:'r',m:T.sched[0]})}}
   else if(st==='next'){const L=T.R[T.R.length-1];if(L.t==='k'){const n=koNext(T);if(n)T.R.push(n)}else if(T.fmt==='rr')T.R.push({t:'r',m:T.sched[T.R.length].filter(m=>!(tP(T,m.a)?.drop||(m.b&&tP(T,m.b)?.drop)))});else T.R.push(swissRound(T))}
   else if(st==='cut')T.R.push(koStart(T,standings(T).filter(x=>!x.p.drop).slice(0,T.cut).map(x=>x.p.id)));
   else if(st==='final'){T.done=1;T.win=tWinner(T)}T.tm={left:(T.min||40)*60000,run:0,end:0}}
-function tWinner(T){const L=T.R[T.R.length-1];if(L&&L.t==='k'&&L.m.length===1){const r=mRes(L.m[0]);return r===1?L.m[0].a:L.m[0].b}return standings(T)[0]?.p.id}
+function tWinner(T){const L=T.R[T.R.length-1];if(T.fmt==='deck')return L?dWin(L)[0]:null;if(L&&L.t==='k'&&L.m.length===1){const r=mRes(L.m[0]);return r===1?L.m[0].a:L.m[0].b}return standings(T)[0]?.p.id}
 /* Timer: end = Zeitpunkt (ms) wenn läuft, sonst left = Restzeit; für alle gleich, weil gespeichert */
 const tLeft=T=>{const t=T.tm||{};return t.run?Math.max(0,t.end-Date.now()):(t.left??(T.min||40)*60000)};
 const mmss=ms=>{const s=Math.ceil(ms/1000),m=Math.floor(s/60);return `${m}:${String(s%60).padStart(2,'0')}`};
 let TBEEP=null;function beep(){try{const a=new (window.AudioContext||window.webkitAudioContext)();[0,.35,.7].forEach(t=>{const o=a.createOscillator(),g=a.createGain();o.frequency.value=880;o.connect(g);g.connect(a.destination);g.gain.setValueAtTime(.25,a.currentTime+t);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+t+.3);o.start(a.currentTime+t);o.stop(a.currentTime+t+.3)})}catch(e){}}
 setInterval(()=>{const el=$('#ttime');if(!el)return;const T=TOURS[el.dataset.t];if(!T)return;const l=tLeft(T);el.textContent=mmss(l);el.classList.toggle('low',l<5*60000);el.classList.toggle('zero',l<=0);
   if(l<=0&&T.tm?.run&&TBEEP!==T.id+T.tm.end){TBEEP=T.id+T.tm.end;beep();toast(_t('Zeit ist um!'))}},250);
+function deckTables(T){const {pl,dk}=deckStats(T),RL=i=>i<0?'–':T.R[i]?dLabel(T.R[i],i):'–';
+  return `<section><h3>Spieler</h3><table class="stack tsd"><thead><tr><th class="num">#</th><th>Spieler</th><th class="num">Punkte</th><th class="num">S-N</th><th class="num">Quote</th></tr></thead><tbody>${pl.map((x,i)=>`<tr><td class="num">${i+1}</td><td>${esc(x.p.n)}</td><td class="num"><b>${x.w*3}</b></td><td class="num">${x.w}-${x.l}</td><td class="num">${pct(x.w,x.l)}</td></tr>`).join('')}</tbody></table>
+  <h3 style="margin-top:18px">Decks</h3><table class="stack tsd"><thead><tr><th>Deck</th><th>Spieler</th><th class="num">S-N</th><th>Erreicht</th></tr></thead><tbody>${dk.map(x=>`<tr><td>${esc(x.d.n)}</td><td>${esc(tP(T,x.d.pl)?.n||'')}</td><td class="num">${x.w}-${x.l}</td><td>${T.done&&T.win===x.d.id?'🏆 <span>Sieger</span>':`<span>${RL(x.r)}</span>`}</td></tr>`).join('')}</tbody></table>
+  <p class="mut" style="font-size:13px">Pro Sieg 3 Punkte. Freilose zählen nicht als Sieg.</p></section>`}
+/* Gesamtstatistik über alle Deck-K.O.-Turniere */
+function deckGlobal(){const DK=new Map(),PL=new Map(),PD=new Map(),L=Object.values(TOURS).filter(T=>T.fmt==='deck');if(!L.length)return '';
+  const g=(M,k,o)=>{if(!M.has(k))M.set(k,o);return M.get(k)};
+  for(const T of L){const {pl,dk}=deckStats(T);
+    for(const x of pl){const p=g(PL,x.p.n,{n:x.p.n,t:0,w:0,l:0,c:0});p.t++;p.w+=x.w;p.l+=x.l;if(T.done&&tD(T,T.win)?.pl===x.p.id)p.c++}
+    for(const x of dk){const key=x.d.n.trim().toLowerCase(),pn=tP(T,x.d.pl)?.n||'';const d=g(DK,key,{n:x.d.n,t:0,ts:new Set(),w:0,l:0,c:0,pls:new Set()});d.ts.add(T.id);d.t=d.ts.size;d.w+=x.w;d.l+=x.l;d.pls.add(pn);if(T.done&&T.win===x.d.id)d.c++;
+      const e=g(PD,pn+'|'+key,{p:pn,n:x.d.n,t:0,ts:new Set(),w:0,l:0,c:0});e.ts.add(T.id);e.t=e.ts.size;e.w+=x.w;e.l+=x.l;if(T.done&&T.win===x.d.id)e.c++}}
+  const srt=a=>[...a.values()].sort((a,b)=>b.c-a.c||b.w-a.w||a.l-b.l);
+  const row=(cells,nf)=>`<tr>${cells.map((c,i)=>`<td${i>=nf?' class="num"':''}>${c}</td>`).join('')}</tr>`;
+  return `<h2 style="margin-top:30px">Deck K.O. – Statistik</h2><p class="mut" style="margin-top:0">Über ${L.length} Turniere. Sortiert nach Titeln, dann Siegen.</p>
+  <div class="grid2"><section><h3>Spieler</h3><table class="stack tsd"><thead><tr><th>Spieler</th><th class="num">Turniere</th><th class="num">Titel</th><th class="num">S-N</th><th class="num">Quote</th></tr></thead><tbody>${srt(PL).map(p=>row([esc(p.n),p.t,p.c,`${p.w}-${p.l}`,pct(p.w,p.l)],1)).join('')}</tbody></table></section>
+  <section><h3>Decks</h3><table class="stack tsd"><thead><tr><th>Deck</th><th>Gespielt von</th><th class="num">Turniere</th><th class="num">Titel</th><th class="num">S-N</th><th class="num">Quote</th></tr></thead><tbody>${srt(DK).map(d=>row([esc(d.n),esc([...d.pls].join(', ')),d.t,d.c,`${d.w}-${d.l}`,pct(d.w,d.l)],2)).join('')}</tbody></table></section></div>
+  <details style="margin-top:14px"><summary>Spieler × Deck</summary><table class="stack tsd"><thead><tr><th>Spieler</th><th>Deck</th><th class="num">Turniere</th><th class="num">Titel</th><th class="num">S-N</th><th class="num">Quote</th></tr></thead><tbody>${srt(PD).sort((a,b)=>a.p.localeCompare(b.p)||b.c-a.c||b.w-a.w).map(e=>row([esc(e.p),esc(e.n),e.t,e.c,`${e.w}-${e.l}`,pct(e.w,e.l)],2)).join('')}</tbody></table></details>`}
 function vTurniere(v){const L=Object.values(TOURS).sort((a,b)=>(b.d||'').localeCompare(a.d||'')||b.upd-a.upd);
   v.innerHTML=`<div class="row" style="margin-bottom:16px"><h2 style="margin:0">Turniere</h2><span class="sp"></span>${canWrite?'<button class="pri" id="tnew">Neues Turnier</button>':''}</div>
-  <p class="mut" style="margin-top:0">Für kleine private Turniere: Swiss, K.-o. oder Jeder gegen jeden, mit Rundentimer, Tabelle und Tiebreakern (OMW %, GW %).</p>
-  <div class="tlist">${L.map(T=>`<a class="tcard" href="#turnier-${esc(T.id)}"><b>${esc(T.n)}</b><span class="mut">${esc(T.d||'')} · <span>${esc(TFMT[T.fmt])}</span> · Bo${T.bo} · <span>${T.P.length} Spieler</span></span><span class="tst ${T.done?'fin':'run'}">${T.done?`<span>Beendet</span> · <span>Sieger:</span> ${tPn(T,T.win)}`:T.R.length?`<span>Runde ${T.R.length}</span>`:'Noch nicht gestartet'}</span></a>`).join('')||'<p class="mut">Noch keine Turniere angelegt.</p>'}</div>`;
+  <p class="mut" style="margin-top:0">Für kleine private Turniere: Deck K.O., Swiss, K.-o. oder Jeder gegen jeden, mit Rundentimer, Tabelle und Tiebreakern (OMW %, GW %).</p>
+  <div class="tlist">${L.map(T=>`<a class="tcard" href="#turnier-${esc(T.id)}"><b>${esc(T.n)}</b><span class="mut">${esc(T.d||'')} · <span>${esc(TFMT[T.fmt])}</span> · Bo${T.bo} · <span>${T.P.length} Spieler</span>${T.fmt==='deck'?` · <span>${(T.D||[]).length} Decks</span>`:''}</span><span class="tst ${T.done?'fin':'run'}">${T.done?`<span>Beendet</span> · <span>Sieger:</span> ${tPn(T,T.win)}`:T.R.length?`<span>Runde ${T.R.length}</span>`:'Noch nicht gestartet'}</span></a>`).join('')||'<p class="mut">Noch keine Turniere angelegt.</p>'}</div>${deckGlobal()}`;
   const b=$('#tnew');if(b)b.onclick=()=>tourDlg()}
-function tourDlg(T0){const T=T0||{id:rid(),n:'',d:today(),fmt:'swiss',bo:3,min:40,cut:0,rounds:0,P:[],R:[]};const started=T.R.length>0;
+function tourDlg(T0){const T=T0||{id:rid(),n:'',d:today(),fmt:'deck',bo:1,min:40,cut:0,rounds:0,P:[],R:[]};const started=T.R.length>0;
   openDlg(`<h2>${T0?'Turnier bearbeiten':'Neues Turnier'}</h2>
   <label>Name<input name="n" required value="${esc(T.n)}" placeholder="z. B. Freitagsrunde"></label>
   <div class="grid2" style="gap:12px"><label>Datum<input name="d" type="date" value="${esc(T.d)}"></label><label>Format<select name="fmt"${started?' disabled':''}>${Object.entries(TFMT).map(([k,n])=>`<option value="${k}"${T.fmt===k?' selected':''}>${n}</option>`).join('')}</select></label>
   <label>Matches<select name="bo"${started?' disabled':''}><option value="1"${T.bo==1?' selected':''}>Best of 1</option><option value="3"${T.bo==3?' selected':''}>Best of 3</option></select></label><label>Rundenzeit (Minuten)<input name="min" type="number" min="1" max="180" value="${T.min}"></label>
   <label>Swiss-Runden (0 = automatisch)<input name="rounds" type="number" min="0" max="15" value="${T.rounds||0}"></label><label>Top Cut nach Swiss<select name="cut">${[[0,'Kein Top Cut'],[2,'Top 2 (Finale)'],[4,'Top 4'],[8,'Top 8']].map(([k,n])=>`<option value="${k}"${T.cut==k?' selected':''}>${n}</option>`).join('')}</select></label></div>
-  <label>Spieler (einer pro Zeile)<textarea name="pl" rows="8" placeholder="Wladi&#10;Max&#10;Anna">${esc(T.P.filter(p=>!p.drop||!started).map(p=>p.n).join('\n'))}</textarea></label>
+  <label>Spieler (einer pro Zeile)<textarea name="pl" rows="8" placeholder="Wladi&#10;Max&#10;Anna">${esc(T.P.filter(p=>!p.drop||!started).map(p=>p.n).join('\n'))}</textarea></label><div id="tdk" class="tdk"></div>
   ${started?'<p class="mut" style="margin:0;font-size:14px">Neue Namen werden als Nachzügler ab der nächsten Runde gepaart. Entfernte Namen werden als ausgestiegen markiert.</p>':''}
   <div class="row"><button value="cancel" formnovalidate>Abbrechen</button><span class="sp"></span><button class="pri" value="ok">Speichern</button></div>`,async f=>{
+    if((started?T.fmt:f.fmt.value)==='deck'){const names=[...new Set(f.pl.value.split('\n').map(x=>x.trim()).filter(Boolean))];if(!started){const D=[];for(const n of names){const ta=[...f.querySelectorAll('[data-dpl]')].find(x=>x.dataset.dpl===n);for(const dn of (ta?.value||'').split('\n').map(x=>x.trim()).filter(Boolean))D.push({n:dn,pn:n})}T._D=D}}
     T.n=f.n.value.trim()||_t('Turnier');T.d=f.d.value;if(!started){T.fmt=f.fmt.value;T.bo=+f.bo.value}T.min=Math.max(1,+f.min.value||40);T.rounds=Math.max(0,+f.rounds.value||0);T.cut=+f.cut.value||0;
     const names=[...new Set(f.pl.value.split('\n').map(x=>x.trim()).filter(Boolean))];
     for(const p of T.P)p.drop=names.includes(p.n)?0:1;if(!started)T.P=T.P.filter(p=>!p.drop);
     for(const n of names)if(!T.P.some(p=>p.n===n))T.P.push({id:rid(),n,drop:0});
+    if(T.fmt==='deck'&&T._D){const old=T.D||[];T.D=T._D.map(x=>{const p=T.P.find(p=>p.n===x.pn);const o=old.find(d=>d.n===x.n&&d.pl===p?.id);return {id:o?.id||rid(),n:x.n,pl:p?.id}});delete T._D;if(T.D.length<2){toast(_t('Mindestens 2 Decks'));return false}}
     if(T.P.filter(p=>!p.drop).length<2){toast(_t('Mindestens 2 Spieler'));return false}
     if(!T.tm)T.tm={left:T.min*60000,run:0,end:0};else if(!T.tm.run)T.tm.left=Math.min(T.tm.left??Infinity,T.min*60000);
-    await saveTour(T);location.hash='turnier-'+T.id;render()})}
+    await saveTour(T);location.hash='turnier-'+T.id;render()});
+  const f=$('#dlgf'),cache={};for(const d of T.D||[]){const n=tP(T,d.pl)?.n;if(n)(cache[n]=cache[n]||[]).push(d.n)}
+  const draw=()=>{const box=$('#tdk');const fm=started?T.fmt:f.fmt.value;for(const ta of box.querySelectorAll('[data-dpl]'))cache[ta.dataset.dpl]=ta.value.split('\n');
+    if(fm!=='deck'){box.innerHTML='';return}const names=[...new Set(f.pl.value.split('\n').map(x=>x.trim()).filter(Boolean))];
+    box.innerHTML=`<p class="mut" style="margin:0;font-size:14px">Jeder Spieler trägt seine Decks ein (meist 8). Jede Runde wird neu ausgelost, Decks desselben Spielers treffen nur aufeinander, wenn es nicht anders geht. Die Sieger-Decks kommen weiter.</p>${names.map(n=>`<label><span>Decks von <b>${esc(n)}</b> (eines pro Zeile)</span><textarea data-dpl="${esc(n)}" rows="4" list="tdkl"${started?' disabled':''}>${esc((cache[n]||[]).join('\n'))}</textarea></label>`).join('')}`};
+  f.pl.addEventListener('input',draw);f.fmt.addEventListener('change',draw);draw()}
 function vTurnier(v,id){const T=TOURS[id];if(!T){v.innerHTML='<p>Dieses Turnier gibt es nicht (mehr). <a href="#turniere">Zurück</a></p>';return}
   const st=tStage(T),S=standings(T),cur=T.R[T.R.length-1],ri=T.R.length-1,w=canWrite,RES=T.bo>1?[[2,0],[2,1],[1,1],[1,2],[0,2]]:[[1,0],[0,0],[0,1]];
-  const rLabel=(R,i)=>R.t==='k'?(R.m.length===1?_t('Finale'):R.m.length===2?_t('Halbfinale'):R.m.length===4?_t('Viertelfinale'):_t('K.-o.-Runde *').replace('*',i+1)):_t('Runde *').replace('*',i+1);
+  const rLabel=(R,i)=>R.t==='d'?dLabel(R,i):R.t==='k'?(R.m.length===1?_t('Finale'):R.m.length===2?_t('Halbfinale'):R.m.length===4?_t('Viertelfinale'):_t('K.-o.-Runde *').replace('*',i+1)):_t('Runde *').replace('*',i+1);
   const mRow=(m,i,R,live)=>{const r=mRes(m);return `<tr data-m="${i}"><td class="num mut">${i+1}</td><td class="${r===1?'win':''}">${tPn(T,m.a)}</td><td class="num tres">${!m.b?'<span class="mut">–</span>':m.ok?`${m.ga} : ${m.gb}${r===0?' <small class="mut">Unentschieden</small>':''}`:'<span class="mut">offen</span>'}</td><td class="${r===2?'win':''}">${tPn(T,m.b)}</td>
-    <td class="num">${live&&w&&m.b?`<span class="rbtns">${RES.filter(([x,y])=>!(R.t==='k'&&x===y)).map(([x,y])=>`<button type="button" class="sm${m.ok&&m.ga===x&&m.gb===y?' pri':' ghost'}" data-r="${x}-${y}">${x===y?(x?'1:1':'='):x+':'+y}</button>`).join('')}${m.ok?'<button type="button" class="sm ghost" data-r="x" title="Ergebnis löschen">✕</button>':''}</span>`:''}</td></tr>`};
+    <td class="num">${live&&w&&m.b?`<span class="rbtns">${RES.filter(([x,y])=>!((R.t==='k'||R.t==='d')&&x===y)).map(([x,y])=>`<button type="button" class="sm${m.ok&&m.ga===x&&m.gb===y?' pri':' ghost'}" data-r="${x}-${y}">${x===y?(x?'1:1':'='):x+':'+y}</button>`).join('')}${m.ok?'<button type="button" class="sm ghost" data-r="x" title="Ergebnis löschen">✕</button>':''}</span>`:''}</td></tr>`};
   const nextLbl={start:'Turnier starten (Runde 1 paaren)',next:'Nächste Runde paaren',cut:'Top Cut starten',final:'Turnier beenden'}[st];
   v.innerHTML=`<p><a href="#turniere">← Turniere</a></p>
   <div class="row" style="margin-bottom:4px"><h2 style="margin:0">${esc(T.n)}</h2><span class="sp"></span>${w?'<button class="ghost" id="tedit">Bearbeiten</button><button class="ghost" id="tdel">Löschen</button>':''}<button class="ghost" id="tcopy">Als Text kopieren</button><button class="ghost" id="tprint">Drucken</button></div>
-  <p class="mut" style="margin:0 0 16px">${esc(T.d||'')} · <span>${esc(TFMT[T.fmt])}</span> · Bo${T.bo} · <span>${T.P.filter(p=>!p.drop).length} Spieler</span>${T.fmt==='swiss'?` · <span>${T.rounds||swissN(T.P.length)} Swiss-Runden</span>${T.cut?' · Top '+T.cut:''}`:''}</p>
+  <p class="mut" style="margin:0 0 16px">${esc(T.d||'')} · <span>${esc(TFMT[T.fmt])}</span> · Bo${T.bo} · <span>${T.P.filter(p=>!p.drop).length} Spieler</span>${T.fmt==='deck'?` · <span>${(T.D||[]).length} Decks</span>`:''}${T.fmt==='swiss'?` · <span>${T.rounds||swissN(T.P.length)} Swiss-Runden</span>${T.cut?' · Top '+T.cut:''}`:''}</p>
   ${T.done?`<div class="note tchamp">🏆 <span>Sieger:</span> <b>${tPn(T,T.win)}</b></div>`:''}
   ${!T.done&&cur?`<section class="ttimer" id="ttbox"><div class="tl">${rLabel(cur,ri)}</div><div class="tt" id="ttime" data-t="${esc(T.id)}">${mmss(tLeft(T))}</div><div class="row" style="justify-content:center">${w?`<button type="button" class="pri" id="tgo">${T.tm?.run?'Pause':'Start'}</button><button type="button" class="ghost" id="tplus">+1 Min</button><button type="button" class="ghost" id="tmin">−1 Min</button><button type="button" class="ghost" id="trst">Zurücksetzen</button>`:''}<button type="button" class="ghost" id="tfs">Vollbild</button></div></section>`:''}
   <div class="grid2"><section><h3>${cur?rLabel(cur,ri):'Paarungen'}</h3>${cur?`<table class="stack tm"><tbody>${cur.m.map((m,i)=>mRow(m,i,cur,!T.done)).join('')}</tbody></table>`:'<p class="mut">Noch keine Runde gepaart.</p>'}
   ${w&&!T.done?`<div class="row" style="margin-top:12px"><button type="button" class="pri" id="tnext"${st==='play'?' disabled title="Erst alle Ergebnisse eintragen"':''}>${st==='play'?'Nächste Runde (erst alle Ergebnisse eintragen)':nextLbl}</button>${st==='final'?'':cur&&!T.done?'<button type="button" class="ghost" id="tend">Turnier jetzt beenden</button>':''}</div>`:''}</section>
-  <section><h3>Tabelle</h3><table class="stack tsd"><thead><tr><th class="num">#</th><th>Spieler</th><th class="num">Punkte</th><th class="num">S-N-U</th><th class="num" title="Durchschnittliche Match-Gewinnquote der Gegner">OMW %</th><th class="num" title="Eigene Spiel-Gewinnquote">GW %</th>${w&&!T.done?'<th></th>':''}</tr></thead><tbody>${S.map((x,i)=>`<tr class="${x.p.drop?'drop':''}"><td class="num">${i+1}</td><td>${esc(x.p.n)}${x.p.drop?' <small class="mut">ausgestiegen</small>':''}</td><td class="num"><b>${x.mp}</b></td><td class="num">${x.w}-${x.l}-${x.d}</td><td class="num">${(x.omw*100).toFixed(1)}</td><td class="num">${(x.gwp*100).toFixed(1)}</td>${w&&!T.done?`<td class="num"><button type="button" class="sm ghost" data-drop="${esc(x.p.id)}">${x.p.drop?'Wieder rein':'Aussteigen'}</button></td>`:''}</tr>`).join('')}</tbody></table>
-  <p class="mut" style="font-size:13px">Sieg 3, Unentschieden 1, Niederlage 0 Punkte. Freilos zählt als Sieg. Gleichstand: OMW %, dann GW %, dann OOMW %.</p></section></div>
+  ${T.fmt==='deck'?deckTables(T)+'</div>':`<section><h3>Tabelle</h3><table class="stack tsd"><thead><tr><th class="num">#</th><th>Spieler</th><th class="num">Punkte</th><th class="num">S-N-U</th><th class="num" title="Durchschnittliche Match-Gewinnquote der Gegner">OMW %</th><th class="num" title="Eigene Spiel-Gewinnquote">GW %</th>${w&&!T.done?'<th></th>':''}</tr></thead><tbody>${S.map((x,i)=>`<tr class="${x.p.drop?'drop':''}"><td class="num">${i+1}</td><td>${esc(x.p.n)}${x.p.drop?' <small class="mut">ausgestiegen</small>':''}</td><td class="num"><b>${x.mp}</b></td><td class="num">${x.w}-${x.l}-${x.d}</td><td class="num">${(x.omw*100).toFixed(1)}</td><td class="num">${(x.gwp*100).toFixed(1)}</td>${w&&!T.done?`<td class="num"><button type="button" class="sm ghost" data-drop="${esc(x.p.id)}">${x.p.drop?'Wieder rein':'Aussteigen'}</button></td>`:''}</tr>`).join('')}</tbody></table>
+  <p class="mut" style="font-size:13px">Sieg 3, Unentschieden 1, Niederlage 0 Punkte. Freilos zählt als Sieg. Gleichstand: OMW %, dann GW %, dann OOMW %.</p></section></div>`}
   ${T.R.length>1?`<details style="margin-top:18px"><summary>Frühere Runden</summary>${T.R.slice(0,-1).map((R,i)=>`<h4>${rLabel(R,i)}</h4><table class="stack tm"><tbody>${R.m.map((m,j)=>mRow(m,j,R,false)).join('')}</tbody></table>`).join('')}</details>`:''}`;
   const sv=async()=>{await saveTour(T);vTurnier(v,id)};
   for(const tr of v.querySelectorAll('.tm tr[data-m]'))tr.onclick=e=>{const b=e.target.closest('[data-r]');if(!b||!cur)return;const m=cur.m[+tr.dataset.m];if(b.dataset.r==='x'){m.ok=0;delete m.ga;delete m.gb}else{const [x,y]=b.dataset.r.split('-').map(Number);m.ga=x;m.gb=y;m.ok=1}sv()};
@@ -948,8 +989,8 @@ function vTurnier(v,id){const T=TOURS[id];if(!T){v.innerHTML='<p>Dieses Turnier 
   const fs=$('#tfs');if(fs)fs.onclick=()=>{const b=$('#ttbox');document.fullscreenElement?document.exitFullscreen():b.requestFullscreen?.()};
   const ed=$('#tedit');if(ed)ed.onclick=()=>tourDlg(T);const dl=$('#tdel');if(dl)dl.onclick=async()=>{if(!confirm(_t('Turnier „*“ löschen?').replace('*',T.n)))return;await saveTour(T,1);location.hash='turniere'};
   $('#tprint').onclick=()=>print();
-  $('#tcopy').onclick=()=>{const L=[T.n+(T.d?' – '+T.d:''),'',_t('Tabelle')+':',...S.map((x,i)=>`${i+1}. ${x.p.n} – ${x.mp} ${_t('Punkte')} (${x.w}-${x.l}-${x.d}, OMW ${(x.omw*100).toFixed(1)} %)`)];
-    if(cur&&!T.done)L.push('',rLabel(cur,ri)+':',...cur.m.map((m,i)=>`${i+1}. ${tP(T,m.a)?.n||'?'} – ${m.b?tP(T,m.b)?.n||'?':_t('Freilos')}${m.ok&&m.b?` (${m.ga}:${m.gb})`:''}`));if(T.done)L.push('',_t('Sieger')+': '+(tP(T,T.win)?.n||'?'));
+  $('#tcopy').onclick=()=>{const L=[T.n+(T.d?' – '+T.d:''),'',_t('Tabelle')+':',...(T.fmt==='deck'?deckStats(T).pl.map((x,i)=>`${i+1}. ${x.p.n} – ${x.w*3} ${_t('Punkte')} (${x.w}-${x.l})`):S.map((x,i)=>`${i+1}. ${x.p.n} – ${x.mp} ${_t('Punkte')} (${x.w}-${x.l}-${x.d}, OMW ${(x.omw*100).toFixed(1)} %)`))];
+    if(cur&&!T.done)L.push('',rLabel(cur,ri)+':',...cur.m.map((m,i)=>`${i+1}. ${tNm(T,m.a)} – ${m.b?tNm(T,m.b):_t('Freilos')}${m.ok&&m.b?` (${m.ga}:${m.gb})`:''}`));if(T.done)L.push('',_t('Sieger')+': '+tNm(T,T.win));
     navigator.clipboard.writeText(L.join('\n')).then(()=>toast(_t('Text kopiert')),()=>{})}}
 async function tLoad(){if(!sb||SETTINGS_OK===false)return;const {data,error}=await sb.from('settings').select('key,value').like('key','tour-%');if(error)return;const N={};for(const x of data||[])if(x.value?.id)N[x.value.id]=x.value;
   for(const [k,T] of Object.entries(TOURS))if(N[k]?(T.upd||0)>(N[k].upd||0):(T.upd||0)>Date.now()-120000)N[k]=T;
