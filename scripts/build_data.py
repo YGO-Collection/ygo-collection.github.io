@@ -243,7 +243,12 @@ def overframe_art():
             fn = f'{cid}-{pf}{ext}'
             try:
                 data = urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=40).read()
-                open(os.path.join(OUT, 'of', fn), 'wb').write(data)
+                try:  # auf 420 px Breite als JPEG verkleinern (Pillow nur im Build installiert)
+                    from PIL import Image; import io
+                    im = Image.open(io.BytesIO(data)).convert('RGB'); im.thumbnail((420, 620))
+                    buf = io.BytesIO(); im.save(buf, 'JPEG', quality=85); data = buf.getvalue(); fn = f'{cid}-{pf}.jpg'
+                except Exception: pass
+                open(os.path.join(OUT, 'of', fn), 'wb').write(data); tot = globals().get('_oft', 0) + len(data); globals()['_oft'] = tot
                 res[f'ca-of-{cid}-{pf}'] = {'id': cid, 'img': 'data/of/' + fn, 't': 'Overframe (' + pf + ')'}
             except Exception as e: print('Overframe-Bild fehlgeschlagen', key, url, e)
     return res
@@ -252,4 +257,4 @@ if os.environ.get('YGO_OF') == '1':
     try: ofa = overframe_art()
     except Exception as e: print('Overframe-Artworks nicht geladen:', e)
 json.dump({'v': stand, 'a': ofa}, open(os.path.join(OUT, 'of.json'), 'w'), separators=(',', ':'))
-print(len(ofa), 'Overframe-Artworks')
+print(len(ofa), 'Overframe-Artworks,', globals().get('_oft', 0) // 1024, 'KB')
