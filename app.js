@@ -488,12 +488,14 @@ function deckGrid(order,id){const deck=isDeck(id),G={MD:[],ED:[],SD:[],X:[]},ok=
   for(const k in G)G[k].sort((a,b)=>ok(a[2])-ok(b[2]));
   const cnt=L=>L.reduce((a,[e])=>a+(+e.q||0),0),val=L=>L.reduce((a,[e])=>a+(e.mi?0:unit(e)*(+e.q||0)),0);
   const tile=([e,i])=>{const c=e.id&&card(e.id),n=Math.max(1,+e.q||0),t=`${cname(e)}${e.s?' · '+e.s:''}${e.ra?' · '+e.ra:''}`;
-    return Array.from({length:n},()=>`<div class="gc${e.mi?' miss':''}" data-i="${i}"${e.id?` data-cid="${+e.id}" data-art="${esc(String(artId(e)))}"`:''} title="${esc(t)}">${e.id?`<img src="${thumbUrl(artId(e))}" alt="${esc(cname(e))}" loading="lazy" referrerpolicy="no-referrer">`:`<span class="gx">${esc(cname(e))}</span>`}${c?banB(c):''}</div>`).join('')};
+    return Array.from({length:n},()=>`<div class="gc${e.mi?' miss':''}" data-i="${i}"${e.id?` data-cid="${+e.id}" data-art="${esc(String(artId(e)))}"`:''} title="${esc(t+' · '+_t('Rechtsklick: eine Kopie entfernen'))}">${e.id?`<img src="${thumbUrl(artId(e))}" alt="${esc(cname(e))}" loading="lazy" referrerpolicy="no-referrer">`:`<span class="gx">${esc(cname(e))}</span>`}${c?banB(c):''}</div>`).join('')};
   const sec=(k,n,L,cls)=>!L.length&&k==='X'?'':`<section class="gsec ${cls}"><h3><span>${n}</span> <b>${cnt(L)}</b><span class="sp"></span><span class="eur">${esc(eur(val(L)))}</span></h3><div class="gcards">${L.map(tile).join('')||'<span class="mut">Leer</span>'}</div></section>`;
   const M=G.MD,cm=M.filter(x=>x[2]==='m'),cS=M.filter(x=>x[2]==='S'),cT=M.filter(x=>x[2]==='T');
   return `<div class="dgrid"><aside class="gstat"><span class="st0" title="Main Deck">${cnt(M)}</span><span class="st1" title="Monster">${cnt(cm)}</span><span class="st2" title="Zauber">${cnt(cS)}</span><span class="st3" title="Fallen">${cnt(cT)}</span></aside><div>
   ${deck?sec('MD','Main Deck',M,'gmd')+sec('ED','Extra Deck',G.ED,'ged')+sec('SD','Side Deck',G.SD,'gsd'):sec('MD','Karten',[...M,...G.ED,...G.SD],'gmd')}${sec('X','Produkte & Zubehör',G.X,'gx2')}
-  <p class="mut" style="font-size:14px;margin-top:10px">Gesamtwert <b class="eur">${esc(eur(val([...M,...G.ED,...G.SD,...G.X])))}</b>. Preise, Versionen und Anzahl bearbeitest du in der Listenansicht.</p></div></div>`}
+  <p class="mut" style="font-size:14px;margin-top:10px">Gesamtwert <b class="eur">${esc(eur(val([...M,...G.ED,...G.SD,...G.X])))}</b>. Preise, Versionen und Anzahl bearbeitest du in der Listenansicht. Rechtsklick (am Handy lange drücken) auf eine Karte entfernt eine Kopie.</p></div></div>`}
+document.addEventListener('contextmenu',e=>{const g=e.target.closest?.('#ltab .gc[data-i]');if(!g)return;e.preventDefault();if(!canWrite)return;const i=+g.dataset.i,c=locCards(curLoc)[i];if(!c)return;const nm=cname(c);
+  editCards(curLoc,cs=>{const x=cs[i];if(!x)return;x.q=(+x.q||1)-1;if(x.q<=0)cs.splice(i,1)});drawLoc(true);toast(_t('Entfernt: *').replace('*',nm))});
 function drawLoc(force){
   const id=curLoc,t=$('#ltab');if(!t)return;
   if(!force&&t.contains(document.activeElement)){t.dataset.dirty=1;return}
