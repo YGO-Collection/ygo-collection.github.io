@@ -190,7 +190,7 @@ function render(){
   if(h.startsWith('ort-'))return vOrt(v,h.slice(4));
   if(h==='suche')return vSuche(v);
   if(h==='hilfe')return vHilfe(v);
-  if(h==='einstellungen')return vSettings(v);
+  if(h==='einstellungen'){vSettings(v);flashHL();return}
   if(h==='auswertung')return vAusw(v);
   vUebersicht(v);
 }
@@ -715,7 +715,7 @@ function aMoves(el){const A=ALRM(),M=moves();if(!M.length){el.innerHTML='<p clas
   const up=M.filter(m=>m.dt>0).sort((a,b)=>b.dt-a.dt).slice(0,25),dn=M.filter(m=>m.dt<0).sort((a,b)=>a.dt-b.dt).slice(0,25),sum=M.reduce((a,m)=>a+m.dt,0),al=alarmList();
   const tb=L=>`<table class="stack"><thead><tr><th>Karte</th><th class="num">Anz.</th><th class="num">vorher</th><th class="num">jetzt</th><th class="num">Änderung</th></tr></thead><tbody>${L.map(m=>`<tr>${hName(m.h)}<td class="num">${m.h.q}</td><td class="num">${esc(eur(m.old))}</td><td class="num">${esc(eur(m.now))}</td><td class="num ${m.d>=0?'up':'dn'}">${m.d>=0?'+':''}${esc(eur(m.dt))} <small>(${m.pc>=0?'+':''}${m.pc.toFixed(0)} %)</small></td></tr>`).join('')||'<tr><td class="mut">Keine</td></tr>'}</tbody></table>`;
   el.innerHTML=`<div class="row" style="margin-bottom:10px"><label class="row" style="gap:8px;flex:0 0 auto">Vergleich mit<select id="mref" style="width:auto">${REFN.map((n,i)=>`<option value="${i}"${A.ref===i?' selected':''}>${n.replace('dem ','')}</option>`).join('')}</select></label><span class="mut">Summe aller Änderungen: <b class="${sum>=0?'up':'dn'}">${sum>=0?'+':''}${esc(eur(sum))}</b></span></div>
-  ${al.length?`<div class="note">Preisalarm: ${al.length} Karte${al.length>1?'n':''} ändert sich um mindestens ${A.p} % (ab ${esc(eur(A.min))} Stückwert). Schwelle unter <a href="#einstellungen">Einstellungen</a>.</div>`:''}
+  ${al.length?`<div class="note">Preisalarm: ${al.length} Karte${al.length>1?'n':''} ändert sich um mindestens ${A.p} % (ab ${esc(eur(A.min))} Stückwert). Schwelle unter <a href="#einstellungen" data-hl='#s-ap,#s-am,#s-ar'>Einstellungen</a>.</div>`:''}
   <div class="grid2"><section><h3>Gewinner</h3>${tb(up)}</section><section><h3>Verlierer</h3>${tb(dn)}</section></div>
   <p class="mut" style="font-size:14px">Verglichen wird der heutige Cardmarket-Preistrend mit ${REFN[A.ref]} (Cardmarket-Preisliste), jeweils mit deinen Abschlägen für Zustand und Sprache. Karten mit eigenem Preis sind ausgenommen.</p>`;
   $('#mref').onchange=e=>{UI.alarm={...A,ref:+e.target.value};saveUI();aMoves(el)}}
@@ -733,7 +733,7 @@ function tradeList(){const T=TRD(),by=new Map();
     for(const o of g.out.sort((a,b)=>unit(a.e)-unit(b.e))){if(sur<=0)break;const n=Math.min(sur,o.q);sur-=n;if(unit(o.e)>=T.min)R.push({...o,n,u:unit(o.e)})}}
   return R.sort((a,b)=>b.u*b.n-a.u*a.n)}
 function aTausch(el){const T=TRD(),R=tradeList(),sum=R.reduce((a,r)=>a+r.u*r.n,0);
-  el.innerHTML=`<p class="mut" style="margin-top:0">Karten außerhalb deiner Decks, von denen du mehr als <b>${T.keep}</b> hast (Decks zählen mit), ab <b>${esc(eur(T.min))}</b> pro Stück. Beides änderst du unter <a href="#einstellungen">Einstellungen</a>.</p>
+  el.innerHTML=`<p class="mut" style="margin-top:0">Karten außerhalb deiner Decks, von denen du mehr als <b>${T.keep}</b> hast (Decks zählen mit), ab <b>${esc(eur(T.min))}</b> pro Stück. Beides änderst du unter <a href="#einstellungen" data-hl='#s-tk,#s-tm'>Einstellungen</a>.</p>
   <div class="row" style="margin-bottom:10px"><b>${R.reduce((a,r)=>a+r.n,0)}</b>&nbsp;Karten · <b class="eur">${esc(eur(sum))}</b><span class="sp"></span><button id="tcsv"${R.length?'':' disabled'}>Als CSV exportieren</button></div>
   <table class="stack"><thead><tr><th>Karte</th><th class="num">Übrig</th><th>Liegt in</th><th class="num">Preis/Stk</th><th class="num">Summe</th></tr></thead><tbody>${R.map(r=>`<tr><td>${cellName(r.e)}</td><td class="num">${r.n}</td><td><a href="#ort-${esc(r.lid)}">${esc(LOCS.get(r.lid).name)}</a></td><td class="num">${esc(eur(r.u))}</td><td class="num eur">${esc(eur(r.u*r.n))}</td></tr>`).join('')||'<tr><td class="mut">Keine überzähligen Karten.</td></tr>'}</tbody></table>`;
   const b=$('#tcsv');if(b)b.onclick=()=>{const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',L=['Name;Deutscher Name;Set-Code;Rarität;Sprache;Zustand;Anzahl;Preis/Stk;Liegt in'];
@@ -751,7 +751,7 @@ function invest(){let k=0,w=0,n=0;const R=[];for(const [lid] of LOCS)for(const e
 function aKauf(el){const I=invest(),g=I.w-I.k;
   el.innerHTML=I.n?`<div class="kpis"><div class="kpi"><span>Bezahlt</span><b class="eur">${esc(eur(I.k))}</b></div><div class="kpi"><span>Heutiger Wert</span><b class="eur">${esc(eur(I.w))}</b></div><div class="kpi"><span>Gewinn/Verlust</span><b class="${g>=0?'up':'dn'}">${g>=0?'+':''}${esc(eur(g))}</b></div><div class="kpi"><span>Karten mit Kaufpreis</span><b>${I.n}</b></div></div>
   <table class="stack"><thead><tr><th>Karte</th><th class="num">Anz.</th><th>Liegt in</th><th class="num">Kaufpreis</th><th class="num">Wert</th><th class="num">Gewinn</th></tr></thead><tbody>${I.R.sort((a,b)=>b.g-a.g).map(r=>`<tr><td>${cellName(r.e)}</td><td class="num">${r.q}</td><td><a href="#ort-${esc(r.lid)}">${esc(LOCS.get(r.lid).name)}</a></td><td class="num">${esc(eur(r.e.kp))}</td><td class="num">${esc(eur(r.u))}</td><td class="num ${r.g>=0?'up':'dn'}">${r.g>=0?'+':''}${esc(eur(r.g))}</td></tr>`).join('')}</tbody></table>`
-  :`<p class="mut">Noch keine Kaufpreise erfasst. Schalte unter <a href="#einstellungen">Einstellungen</a> die Spalte „Kaufpreis“ ein und trage in deinen Listen ein, was du pro Stück bezahlt hast.</p>`}
+  :`<p class="mut">Noch keine Kaufpreise erfasst. Schalte unter <a href="#einstellungen" data-hl='[data-show=kp]'>Einstellungen</a> die Spalte „Kaufpreis“ ein und trage in deinen Listen ein, was du pro Stück bezahlt hast.</p>`}
 /* ---------- Änderungsprotokoll (settings-Zeilen 'log-…') ---------- */
 const LOGQ=[];let logT=0;
 function logChange(lid,before,after){const k=e=>[e.id||0,e.pr||0,e.n||'',e.s||'',e.ra||'',e.sd?1:0,e.mi?1:0].join('|'),m=new Map();
@@ -822,7 +822,7 @@ function SHOW(k){if(k==='jump')return localStorage.getItem('ygo-jump')==='1';ret
 function setShow(k,v){if(k==='jump'){localStorage.setItem('ygo-jump',v?'1':'0');return}if(DEF_OFF.has(k)){UI.on={...(UI.on||{}),[k]:v}}else{const h={...(UI.hide||{})};if(v)delete h[k];else h[k]=true;UI.hide=h}saveUI()}
 const OPTS=[['Kopfbereich',[['chart','Wertverlauf-Diagramm'],['est','Geschätzter Verlauf vor dem ersten gespeicherten Tag'],['delta','Veränderung seit dem Vortag']]],
   ['Listen',[['locnames','Kartennamen und Kartentexte in der App-Sprache (sonst Englisch)'],['thumbs','Kartenbilder (mit Artwork-Auswahl)'],['tip','Großansicht mit Kartentext beim Überfahren mit der Maus'],['again','Feld „+1 weitere Kopie“ nach dem Hinzufügen'],['just','Zuletzt hinzugefügte Karte hervorheben'],['jump','Nach dem Hinzufügen zur neuen Karte springen'],['kp','Spalte Kaufpreis'],['bg','Deck-Hintergrund aus Artworks'],['pres','Anzeigen, wer gerade in derselben Liste ist']]],
-  ['Decks',[['ban','Banlist-Markierung (TCG)'],['dcheck','Turnier-Check in Decks (pro Deck schaltbar)']]],
+  ['Decks',[['ban','Banlist-Markierung / Genesys-Punkte'],['dcheck','Turnier-Check in Decks (pro Deck schaltbar)']]],
   ['Übersicht',[['ov-alarm','Hinweis bei starken Preisänderungen'],['ov-invest','Kaufpreis und Gewinn'],['ov-kinds','Wert nach Tag'],['ov-lists','Wertvollste Listen'],['ov-top','Wertvollste Karten'],['ov-moves','Größte Preisbewegungen']]],
   ['Menü',[['nav-suche','Reiter „Kartensuche“'],['nav-aus','Reiter „Auswertungen“'],['nav-hilfe','Reiter „Hilfe“']]]];
 const ALRM=()=>({p:15,min:1,ref:1,...(UI.alarm||{})});  // ref: 0 = Ø gestern, 1 = Ø 7 Tage, 2 = Ø 30 Tage
@@ -1097,3 +1097,8 @@ const TIPS={oc:'Sucht nicht nur in Listennamen, sondern auch in den Karten darin
 function tipBoxes(root){for(const i of (root.querySelectorAll?root:document).querySelectorAll('input[type=checkbox]')){const k=i.id||i.name||(i.dataset.show?'s:'+i.dataset.show:'');const t=TIPS[k]||TIPS['s:'+k];const l=i.closest('label')||i;
   if(i.dataset.tip)continue;i.dataset.tip=1;const tx=t||l.title||l.textContent.trim();if(tx){l.title=tx;i.title=tx}}}
 new MutationObserver(()=>tipBoxes(document)).observe(document.documentElement,{childList:true,subtree:true});
+
+/* Links zu den Einstellungen: Ziel-Einstellung anspringen und kurz aufleuchten lassen */
+let HL=null;document.addEventListener('click',e=>{const a=e.target.closest?.('a[data-hl]');if(a)HL=a.dataset.hl},true);
+function flashHL(){if(!HL)return;const sel=HL;HL=null;setTimeout(()=>{const els=[...document.querySelectorAll(sel)].map(x=>x.closest('label')||x);if(!els.length)return;
+  els[0].scrollIntoView({behavior:'smooth',block:'center'});for(const x of els){x.classList.remove('hlp');void x.offsetWidth;x.classList.add('hlp');setTimeout(()=>x.classList.remove('hlp'),4200)}},120)}

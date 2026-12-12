@@ -515,5 +515,6 @@ Zeigt Karten mit den größten Preisänderungen|Shows cards with the biggest pri
 Reiter „Kartensuche“ im Menü anzeigen|Show the “Card search” tab in the menu|Afficher l'onglet « Recherche de cartes » dans le menu|Mostra la scheda «Cerca carte» nel menu|Mostrar la pestaña «Buscar cartas» en el menú|Mostrar o separador «Pesquisa de cartas» no menu|メニューに「カード検索」タブを表示|메뉴에 '카드 검색' 탭 표시
 Reiter „Auswertungen“ im Menü anzeigen|Show the “Reports” tab in the menu|Afficher l'onglet « Analyses » dans le menu|Mostra la scheda «Analisi» nel menu|Mostrar la pestaña «Informes» en el menú|Mostrar o separador «Relatórios» no menu|メニューに「分析」タブを表示|메뉴에 '분석' 탭 표시
 Reiter „Hilfe“ im Menü anzeigen|Show the “Help” tab in the menu|Afficher l'onglet « Aide » dans le menu|Mostra la scheda «Aiuto» nel menu|Mostrar la pestaña «Ayuda» en el menú|Mostrar o separador «Ajuda» no menu|メニューに「ヘルプ」タブを表示|메뉴에 '도움말' 탭 표시
+Banlist-Markierung / Genesys-Punkte|Banlist badge / Genesys points|Marqueur banlist / points Genesys|Indicatore banlist / punti Genesys|Marca de banlist / puntos Genesys|Marcador de banlist / pontos Genesys|禁止制限マーク／Genesysポイント|금지·제한 표시 / Genesys 포인트
 `);
 window.I18N_ADD=add;return D})();
