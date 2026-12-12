@@ -179,7 +179,7 @@ let histReady=false;
 
 /* ---------- views ---------- */
 function route(){const h=location.hash.slice(1)||'uebersicht';
-  for(const a of document.querySelectorAll('#nav a'))a.classList.toggle('on',a.getAttribute('href')==='#'+(h.startsWith('ort-')?'orte':h));document.querySelector('#who .gear')?.classList.toggle('on',h==='einstellungen');
+  for(const a of document.querySelectorAll('#nav a'))a.classList.toggle('on',a.getAttribute('href')==='#'+(h.startsWith('ort-')?'orte':h.startsWith('turnier-')?'turniere':h));document.querySelector('#who .gear')?.classList.toggle('on',h==='einstellungen');
   return h}
 function render(){
   const h=route(),v=$('#view');setArt(h.startsWith('ort-')?h.slice(4):null);setTimeout(trackPres,0);
@@ -193,6 +193,8 @@ function render(){
   if(h==='hilfe')return vHilfe(v);
   if(h==='einstellungen'){vSettings(v);flashHL();return}
   if(h==='auswertung')return vAusw(v);
+  if(h==='turniere')return vTurniere(v);
+  if(h.startsWith('turnier-'))return vTurnier(v,h.slice(8));
   vUebersicht(v);
 }
 function vUebersicht(v){
@@ -852,6 +854,107 @@ async function vShare(v,code){v.innerHTML='<p class="mut">Lädt …</p>';if(!CAR
   v.innerHTML=`<div class="row" style="margin-bottom:4px"><h2 style="margin:0">${esc(D.t)}</h2><span class="sp"></span><button type="button" id="shtxt">Als Text kopieren</button><button type="button" id="shimg">Als Bild speichern</button></div><p class="mut" style="margin:0"><span>Stand</span>: <span translate="no">${esc(D.d)}</span> · <span>Preise laut Cardmarket zum Zeitpunkt des Teilens</span></p>${whHtml(D,F)}
   <p class="mut" style="margin-top:28px;font-size:14px">Geteilt mit YGO Collection. ${SESSION?'<a href="#uebersicht">Zur eigenen Sammlung</a>':''}</p>`;
   $('#shtxt').onclick=()=>copyTxt(whText(D,F),'Text kopiert');$('#shimg').onclick=async()=>{try{dlBlob(await whPng(D,F),'Wants & Haves.png')}catch(e){toast(_t('Bild konnte nicht erstellt werden'))}}}
+/* ---------- Turniere (settings-Zeilen 'tour-<id>') ---------- */
+let TOURS={};try{TOURS=JSON.parse(localStorage.getItem('ygo-tours')||'{}')}catch(e){}
+const TFMT={swiss:'Swiss',ko:'K.-o. (Single Elimination)',rr:'Jeder gegen jeden (Round Robin)'};
+async function saveTour(T,del){if(del)delete TOURS[T.id];else{T.upd=Date.now();TOURS[T.id]=T}localStorage.setItem('ygo-tours',JSON.stringify(TOURS));
+  if(sb&&SETTINGS_OK!==false){const {error}=del?await sb.from('settings').delete().eq('key','tour-'+T.id):await sb.from('settings').upsert({key:'tour-'+T.id,value:T,upd:Date.now()});if(error)toast('Speichern fehlgeschlagen: '+error.message)}}
+const tP=(T,id)=>T.P.find(p=>p.id===id);
+const tPn=(T,id)=>id?esc(tP(T,id)?.n||'?'):'<i class="mut">Freilos</i>';
+/* Ergebnis einer Partie: 1 = a gewinnt, 2 = b gewinnt, 0 = unentschieden, null = offen */
+const mRes=m=>!m.b?1:m.ok?(m.ga>m.gb?1:m.gb>m.ga?2:0):null;
+function standings(T){const S=new Map(T.P.map(p=>[p.id,{p,mp:0,w:0,l:0,d:0,gw:0,gl:0,op:[],bye:0}]));
+  for(const R of T.R){if(R.t==='k'&&T.fmt!=='ko')continue;for(const m of R.m){const r=mRes(m);if(r===null)continue;const A=S.get(m.a),B=m.b&&S.get(m.b);if(!A)continue;
+    if(!m.b){A.mp+=3;A.w++;A.bye++;A.gw+=T.bo>1?2:1;continue}if(!B)continue;A.op.push(m.b);B.op.push(m.a);A.gw+=m.ga;A.gl+=m.gb;B.gw+=m.gb;B.gl+=m.ga;
+    if(r===1){A.mp+=3;A.w++;B.l++}else if(r===2){B.mp+=3;B.w++;A.l++}else{A.mp++;B.mp++;A.d++;B.d++}}}
+  const mw=x=>{const n=x.w+x.l+x.d-x.bye;return n?Math.max(1/3,(x.mp-3*x.bye)/(3*n)):1/3};
+  for(const x of S.values()){x.mwp=mw(x);x.gwp=x.gw+x.gl?Math.max(1/3,x.gw/(x.gw+x.gl)):1/3}
+  for(const x of S.values())x.omw=x.op.length?x.op.reduce((a,o)=>a+(S.get(o)?.mwp||1/3),0)/x.op.length:0;
+  for(const x of S.values())x.oomw=x.op.length?x.op.reduce((a,o)=>a+(S.get(o)?.omw||0),0)/x.op.length:0;
+  return [...S.values()].sort((a,b)=>b.mp-a.mp||b.omw-a.omw||b.gwp-a.gwp||b.oomw-a.oomw||a.p.n.localeCompare(b.p.n))}
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=crypto.getRandomValues(new Uint32Array(1))[0]%(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
+function played(T,a,b){return T.R.some(R=>R.m.some(m=>(m.a===a&&m.b===b)||(m.a===b&&m.b===a)))}
+function swissRound(T){const act=T.P.filter(p=>!p.drop).map(p=>p.id);let order=T.R.some(R=>R.t==='s')?standings(T).map(x=>x.p.id).filter(id=>act.includes(id)):shuffle(act);const M=[];
+  if(order.length%2){const hadBye=id=>T.R.some(R=>R.m.some(m=>m.a===id&&!m.b));const by=[...order].reverse().find(id=>!hadBye(id))||order[order.length-1];order=order.filter(id=>id!==by);M.push({a:by,b:null,ok:1})}
+  let steps=0;const pair=L=>{if(!L.length)return [];if(++steps>20000)return null;const a=L[0];for(let j=1;j<L.length;j++){if(played(T,a,L[j]))continue;const r=pair(L.filter((_,k)=>k&&k!==j));if(r)return [{a,b:L[j]},...r]}return null};
+  let P=pair(order);if(!P){P=[];for(let i=0;i<order.length;i+=2)P.push({a:order[i],b:order[i+1]})}
+  return {t:'s',m:[...P,...M]}}
+function koSeeds(n){let s=[1];while(s.length<n){const m=s.length*2+1;s=s.flatMap(x=>[x,m-x])}return s}
+function koStart(T,ids){let sz=1;while(sz<ids.length)sz*=2;const seeds=koSeeds(sz);const M=[];for(let i=0;i<sz;i+=2){const a=ids[seeds[i]-1]||null,b=ids[seeds[i+1]-1]||null;M.push(a?{a,b,ok:b?0:1}:{a:b,b:null,ok:1})}return {t:'k',m:M}}
+function koNext(T){const L=T.R[T.R.length-1],W=L.m.map(m=>{const r=mRes(m);return r===1?m.a:m.b});if(W.length<2)return null;const M=[];for(let i=0;i<W.length;i+=2)M.push({a:W[i],b:W[i+1],ok:0});return {t:'k',m:M}}
+function rrSched(ids){const L=ids.slice();if(L.length%2)L.push(null);const n=L.length,R=[];for(let r=0;r<n-1;r++){const m=[];for(let i=0;i<n/2;i++){const a=L[i],b=L[n-1-i];if(a===null&&b===null)continue;m.push(a===null?{a:b,b:null,ok:1}:{a,b,ok:b===null?1:0})}R.push(m);L.splice(1,0,L.pop())}return R}
+const swissN=n=>Math.max(1,Math.ceil(Math.log2(Math.max(2,n))));
+const tRoundDone=R=>R&&R.m.every(m=>mRes(m)!==null);
+function tStage(T){const L=T.R[T.R.length-1];if(T.done)return 'done';if(!L)return 'start';if(!tRoundDone(L))return 'play';
+  if(T.fmt==='ko'||L.t==='k')return L.m.length===1?'final':'next';
+  if(T.fmt==='rr')return T.R.length>=(T.sched||[]).length?'final':'next';
+  const sR=T.R.filter(R=>R.t==='s').length;return sR>=(T.rounds||swissN(T.P.length))?(T.cut&&!T.R.some(R=>R.t==='k')?'cut':'final'):'next'}
+function tAdvance(T){const st=tStage(T);if(st==='start'){if(T.fmt==='swiss')T.R.push(swissRound(T));else if(T.fmt==='ko')T.R.push(koStart(T,shuffle(T.P.filter(p=>!p.drop).map(p=>p.id))));else{T.sched=rrSched(shuffle(T.P.map(p=>p.id)));T.R.push({t:'r',m:T.sched[0]})}}
+  else if(st==='next'){const L=T.R[T.R.length-1];if(L.t==='k'){const n=koNext(T);if(n)T.R.push(n)}else if(T.fmt==='rr')T.R.push({t:'r',m:T.sched[T.R.length].filter(m=>!(tP(T,m.a)?.drop||(m.b&&tP(T,m.b)?.drop)))});else T.R.push(swissRound(T))}
+  else if(st==='cut')T.R.push(koStart(T,standings(T).filter(x=>!x.p.drop).slice(0,T.cut).map(x=>x.p.id)));
+  else if(st==='final'){T.done=1;T.win=tWinner(T)}T.tm={left:(T.min||40)*60000,run:0,end:0}}
+function tWinner(T){const L=T.R[T.R.length-1];if(L&&L.t==='k'&&L.m.length===1){const r=mRes(L.m[0]);return r===1?L.m[0].a:L.m[0].b}return standings(T)[0]?.p.id}
+/* Timer: end = Zeitpunkt (ms) wenn läuft, sonst left = Restzeit; für alle gleich, weil gespeichert */
+const tLeft=T=>{const t=T.tm||{};return t.run?Math.max(0,t.end-Date.now()):(t.left??(T.min||40)*60000)};
+const mmss=ms=>{const s=Math.ceil(ms/1000),m=Math.floor(s/60);return `${m}:${String(s%60).padStart(2,'0')}`};
+let TBEEP=null;function beep(){try{const a=new (window.AudioContext||window.webkitAudioContext)();[0,.35,.7].forEach(t=>{const o=a.createOscillator(),g=a.createGain();o.frequency.value=880;o.connect(g);g.connect(a.destination);g.gain.setValueAtTime(.25,a.currentTime+t);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+t+.3);o.start(a.currentTime+t);o.stop(a.currentTime+t+.3)})}catch(e){}}
+setInterval(()=>{const el=$('#ttime');if(!el)return;const T=TOURS[el.dataset.t];if(!T)return;const l=tLeft(T);el.textContent=mmss(l);el.classList.toggle('low',l<5*60000);el.classList.toggle('zero',l<=0);
+  if(l<=0&&T.tm?.run&&TBEEP!==T.id+T.tm.end){TBEEP=T.id+T.tm.end;beep();toast(_t('Zeit ist um!'))}},250);
+function vTurniere(v){const L=Object.values(TOURS).sort((a,b)=>(b.d||'').localeCompare(a.d||'')||b.upd-a.upd);
+  v.innerHTML=`<div class="row" style="margin-bottom:16px"><h2 style="margin:0">Turniere</h2><span class="sp"></span>${canWrite?'<button class="pri" id="tnew">Neues Turnier</button>':''}</div>
+  <p class="mut" style="margin-top:0">Für kleine private Turniere: Swiss, K.-o. oder Jeder gegen jeden, mit Rundentimer, Tabelle und Tiebreakern (OMW %, GW %).</p>
+  <div class="tlist">${L.map(T=>`<a class="tcard" href="#turnier-${esc(T.id)}"><b>${esc(T.n)}</b><span class="mut">${esc(T.d||'')} · <span>${esc(TFMT[T.fmt])}</span> · Bo${T.bo} · <span>${T.P.length} Spieler</span></span><span class="tst ${T.done?'fin':'run'}">${T.done?`<span>Beendet</span> · <span>Sieger:</span> ${tPn(T,T.win)}`:T.R.length?`<span>Runde ${T.R.length}</span>`:'Noch nicht gestartet'}</span></a>`).join('')||'<p class="mut">Noch keine Turniere angelegt.</p>'}</div>`;
+  const b=$('#tnew');if(b)b.onclick=()=>tourDlg()}
+function tourDlg(T0){const T=T0||{id:rid(),n:'',d:today(),fmt:'swiss',bo:3,min:40,cut:0,rounds:0,P:[],R:[]};const started=T.R.length>0;
+  openDlg(`<h2>${T0?'Turnier bearbeiten':'Neues Turnier'}</h2>
+  <label>Name<input name="n" required value="${esc(T.n)}" placeholder="z. B. Freitagsrunde"></label>
+  <div class="grid2" style="gap:12px"><label>Datum<input name="d" type="date" value="${esc(T.d)}"></label><label>Format<select name="fmt"${started?' disabled':''}>${Object.entries(TFMT).map(([k,n])=>`<option value="${k}"${T.fmt===k?' selected':''}>${n}</option>`).join('')}</select></label>
+  <label>Matches<select name="bo"${started?' disabled':''}><option value="1"${T.bo==1?' selected':''}>Best of 1</option><option value="3"${T.bo==3?' selected':''}>Best of 3</option></select></label><label>Rundenzeit (Minuten)<input name="min" type="number" min="1" max="180" value="${T.min}"></label>
+  <label>Swiss-Runden (0 = automatisch)<input name="rounds" type="number" min="0" max="15" value="${T.rounds||0}"></label><label>Top Cut nach Swiss<select name="cut">${[[0,'Kein Top Cut'],[2,'Top 2 (Finale)'],[4,'Top 4'],[8,'Top 8']].map(([k,n])=>`<option value="${k}"${T.cut==k?' selected':''}>${n}</option>`).join('')}</select></label></div>
+  <label>Spieler (einer pro Zeile)<textarea name="pl" rows="8" placeholder="Wladi&#10;Max&#10;Anna">${esc(T.P.filter(p=>!p.drop||!started).map(p=>p.n).join('\n'))}</textarea></label>
+  ${started?'<p class="mut" style="margin:0;font-size:14px">Neue Namen werden als Nachzügler ab der nächsten Runde gepaart. Entfernte Namen werden als ausgestiegen markiert.</p>':''}
+  <div class="row"><button value="cancel" formnovalidate>Abbrechen</button><span class="sp"></span><button class="pri" value="ok">Speichern</button></div>`,async f=>{
+    T.n=f.n.value.trim()||_t('Turnier');T.d=f.d.value;if(!started){T.fmt=f.fmt.value;T.bo=+f.bo.value}T.min=Math.max(1,+f.min.value||40);T.rounds=Math.max(0,+f.rounds.value||0);T.cut=+f.cut.value||0;
+    const names=[...new Set(f.pl.value.split('\n').map(x=>x.trim()).filter(Boolean))];
+    for(const p of T.P)p.drop=names.includes(p.n)?0:1;if(!started)T.P=T.P.filter(p=>!p.drop);
+    for(const n of names)if(!T.P.some(p=>p.n===n))T.P.push({id:rid(),n,drop:0});
+    if(T.P.filter(p=>!p.drop).length<2){toast(_t('Mindestens 2 Spieler'));return false}
+    if(!T.tm)T.tm={left:T.min*60000,run:0,end:0};else if(!T.tm.run)T.tm.left=Math.min(T.tm.left??Infinity,T.min*60000);
+    await saveTour(T);location.hash='turnier-'+T.id;render()})}
+function vTurnier(v,id){const T=TOURS[id];if(!T){v.innerHTML='<p>Dieses Turnier gibt es nicht (mehr). <a href="#turniere">Zurück</a></p>';return}
+  const st=tStage(T),S=standings(T),cur=T.R[T.R.length-1],ri=T.R.length-1,w=canWrite,RES=T.bo>1?[[2,0],[2,1],[1,1],[1,2],[0,2]]:[[1,0],[0,0],[0,1]];
+  const rLabel=(R,i)=>R.t==='k'?(R.m.length===1?_t('Finale'):R.m.length===2?_t('Halbfinale'):R.m.length===4?_t('Viertelfinale'):_t('K.-o.-Runde *').replace('*',i+1)):_t('Runde *').replace('*',i+1);
+  const mRow=(m,i,R,live)=>{const r=mRes(m);return `<tr data-m="${i}"><td class="num mut">${i+1}</td><td class="${r===1?'win':''}">${tPn(T,m.a)}</td><td class="num tres">${!m.b?'<span class="mut">–</span>':m.ok?`${m.ga} : ${m.gb}${r===0?' <small class="mut">Unentschieden</small>':''}`:'<span class="mut">offen</span>'}</td><td class="${r===2?'win':''}">${tPn(T,m.b)}</td>
+    <td class="num">${live&&w&&m.b?`<span class="rbtns">${RES.filter(([x,y])=>!(R.t==='k'&&x===y)).map(([x,y])=>`<button type="button" class="sm${m.ok&&m.ga===x&&m.gb===y?' pri':' ghost'}" data-r="${x}-${y}">${x===y?(x?'1:1':'='):x+':'+y}</button>`).join('')}${m.ok?'<button type="button" class="sm ghost" data-r="x" title="Ergebnis löschen">✕</button>':''}</span>`:''}</td></tr>`};
+  const nextLbl={start:'Turnier starten (Runde 1 paaren)',next:'Nächste Runde paaren',cut:'Top Cut starten',final:'Turnier beenden'}[st];
+  v.innerHTML=`<p><a href="#turniere">← Turniere</a></p>
+  <div class="row" style="margin-bottom:4px"><h2 style="margin:0">${esc(T.n)}</h2><span class="sp"></span>${w?'<button class="ghost" id="tedit">Bearbeiten</button><button class="ghost" id="tdel">Löschen</button>':''}<button class="ghost" id="tcopy">Als Text kopieren</button><button class="ghost" id="tprint">Drucken</button></div>
+  <p class="mut" style="margin:0 0 16px">${esc(T.d||'')} · <span>${esc(TFMT[T.fmt])}</span> · Bo${T.bo} · <span>${T.P.filter(p=>!p.drop).length} Spieler</span>${T.fmt==='swiss'?` · <span>${T.rounds||swissN(T.P.length)} Swiss-Runden</span>${T.cut?' · Top '+T.cut:''}`:''}</p>
+  ${T.done?`<div class="note tchamp">🏆 <span>Sieger:</span> <b>${tPn(T,T.win)}</b></div>`:''}
+  ${!T.done&&cur?`<section class="ttimer" id="ttbox"><div class="tl">${rLabel(cur,ri)}</div><div class="tt" id="ttime" data-t="${esc(T.id)}">${mmss(tLeft(T))}</div><div class="row" style="justify-content:center">${w?`<button type="button" class="pri" id="tgo">${T.tm?.run?'Pause':'Start'}</button><button type="button" class="ghost" id="tplus">+1 Min</button><button type="button" class="ghost" id="tmin">−1 Min</button><button type="button" class="ghost" id="trst">Zurücksetzen</button>`:''}<button type="button" class="ghost" id="tfs">Vollbild</button></div></section>`:''}
+  <div class="grid2"><section><h3>${cur?rLabel(cur,ri):'Paarungen'}</h3>${cur?`<table class="stack tm"><tbody>${cur.m.map((m,i)=>mRow(m,i,cur,!T.done)).join('')}</tbody></table>`:'<p class="mut">Noch keine Runde gepaart.</p>'}
+  ${w&&!T.done?`<div class="row" style="margin-top:12px"><button type="button" class="pri" id="tnext"${st==='play'?' disabled title="Erst alle Ergebnisse eintragen"':''}>${st==='play'?'Nächste Runde (erst alle Ergebnisse eintragen)':nextLbl}</button>${st==='final'?'':cur&&!T.done?'<button type="button" class="ghost" id="tend">Turnier jetzt beenden</button>':''}</div>`:''}</section>
+  <section><h3>Tabelle</h3><table class="stack tsd"><thead><tr><th class="num">#</th><th>Spieler</th><th class="num">Punkte</th><th class="num">S-N-U</th><th class="num" title="Durchschnittliche Match-Gewinnquote der Gegner">OMW %</th><th class="num" title="Eigene Spiel-Gewinnquote">GW %</th>${w&&!T.done?'<th></th>':''}</tr></thead><tbody>${S.map((x,i)=>`<tr class="${x.p.drop?'drop':''}"><td class="num">${i+1}</td><td>${esc(x.p.n)}${x.p.drop?' <small class="mut">ausgestiegen</small>':''}</td><td class="num"><b>${x.mp}</b></td><td class="num">${x.w}-${x.l}-${x.d}</td><td class="num">${(x.omw*100).toFixed(1)}</td><td class="num">${(x.gwp*100).toFixed(1)}</td>${w&&!T.done?`<td class="num"><button type="button" class="sm ghost" data-drop="${esc(x.p.id)}">${x.p.drop?'Wieder rein':'Aussteigen'}</button></td>`:''}</tr>`).join('')}</tbody></table>
+  <p class="mut" style="font-size:13px">Sieg 3, Unentschieden 1, Niederlage 0 Punkte. Freilos zählt als Sieg. Gleichstand: OMW %, dann GW %, dann OOMW %.</p></section></div>
+  ${T.R.length>1?`<details style="margin-top:18px"><summary>Frühere Runden</summary>${T.R.slice(0,-1).map((R,i)=>`<h4>${rLabel(R,i)}</h4><table class="stack tm"><tbody>${R.m.map((m,j)=>mRow(m,j,R,false)).join('')}</tbody></table>`).join('')}</details>`:''}`;
+  const sv=async()=>{await saveTour(T);vTurnier(v,id)};
+  for(const tr of v.querySelectorAll('.tm tr[data-m]'))tr.onclick=e=>{const b=e.target.closest('[data-r]');if(!b||!cur)return;const m=cur.m[+tr.dataset.m];if(b.dataset.r==='x'){m.ok=0;delete m.ga;delete m.gb}else{const [x,y]=b.dataset.r.split('-').map(Number);m.ga=x;m.gb=y;m.ok=1}sv()};
+  for(const b of v.querySelectorAll('[data-drop]'))b.onclick=()=>{const p=tP(T,b.dataset.drop);p.drop=p.drop?0:1;sv()};
+  const nx=$('#tnext');if(nx)nx.onclick=()=>{tAdvance(T);sv()};const en=$('#tend');if(en)en.onclick=()=>{if(confirm(_t('Turnier jetzt beenden? Die aktuelle Tabelle gilt als Endstand.'))){T.done=1;T.win=tWinner(T);sv()}};
+  const tm=T.tm||(T.tm={left:(T.min||40)*60000,run:0,end:0});
+  const g=$('#tgo');if(g)g.onclick=()=>{if(tm.run){tm.left=tLeft(T);tm.run=0}else{tm.end=Date.now()+tLeft(T);tm.run=1}sv()};
+  const adj=d=>{if(tm.run)tm.end+=d;else tm.left=Math.max(0,tLeft(T)+d);sv()};const pl=$('#tplus');if(pl)pl.onclick=()=>adj(60000);const mi=$('#tmin');if(mi)mi.onclick=()=>adj(-60000);
+  const rs=$('#trst');if(rs)rs.onclick=()=>{T.tm={left:(T.min||40)*60000,run:0,end:0};sv()};
+  const fs=$('#tfs');if(fs)fs.onclick=()=>{const b=$('#ttbox');document.fullscreenElement?document.exitFullscreen():b.requestFullscreen?.()};
+  const ed=$('#tedit');if(ed)ed.onclick=()=>tourDlg(T);const dl=$('#tdel');if(dl)dl.onclick=async()=>{if(!confirm(_t('Turnier „*“ löschen?').replace('*',T.n)))return;await saveTour(T,1);location.hash='turniere'};
+  $('#tprint').onclick=()=>print();
+  $('#tcopy').onclick=()=>{const L=[T.n+(T.d?' – '+T.d:''),'',_t('Tabelle')+':',...S.map((x,i)=>`${i+1}. ${x.p.n} – ${x.mp} ${_t('Punkte')} (${x.w}-${x.l}-${x.d}, OMW ${(x.omw*100).toFixed(1)} %)`)];
+    if(cur&&!T.done)L.push('',rLabel(cur,ri)+':',...cur.m.map((m,i)=>`${i+1}. ${tP(T,m.a)?.n||'?'} – ${m.b?tP(T,m.b)?.n||'?':_t('Freilos')}${m.ok&&m.b?` (${m.ga}:${m.gb})`:''}`));if(T.done)L.push('',_t('Sieger')+': '+(tP(T,T.win)?.n||'?'));
+    navigator.clipboard.writeText(L.join('\n')).then(()=>toast(_t('Text kopiert')),()=>{})}}
+async function tLoad(){if(!sb||SETTINGS_OK===false)return;const {data,error}=await sb.from('settings').select('key,value').like('key','tour-%');if(error)return;const N={};for(const x of data||[])if(x.value?.id)N[x.value.id]=x.value;
+  for(const [k,T] of Object.entries(TOURS))if(N[k]?(T.upd||0)>(N[k].upd||0):(T.upd||0)>Date.now()-120000)N[k]=T;
+  if(JSON.stringify(N)!==JSON.stringify(TOURS)){TOURS=N;localStorage.setItem('ygo-tours',JSON.stringify(N));const h=route();if((h==='turniere'||h.startsWith('turnier-'))&&!$('#dlg').open&&!document.querySelector('#view input:focus'))render()}}
+setInterval(()=>{const h=route();if((h==='turniere'||h.startsWith('turnier-'))&&document.visibilityState==='visible')tLoad()},8000);
 /* Set-Fortschritt: alle Sets, frei sortier- und filterbar; je Karte alle Raritäten (vorhanden farbig, fehlend grau) */
 const slotK=c=>String(c||'').toUpperCase().replace(/-[A-Z]{0,2}(\d+[A-Z]?)$/,'-$1');
 function setOwn(){const code=new Set(),cr=new Set(),ids=new Set();for(const [lid] of LOCS)for(const e of locCards(lid)){if(!e.id||e.mi)continue;ids.add(mainId(e.id));if(e.s){const k=slotK(e.s);code.add(k);cr.add(k+'|'+(e.ra||''))}}return {code,cr,ids}}
@@ -957,10 +1060,10 @@ const OPTS=[['Kopfbereich',[['total','Gesamtwert der Sammlung'],['chart','Wertve
   ['Listen',[['locnames','Kartennamen und Kartentexte in der App-Sprache (sonst Englisch)'],['thumbs','Kartenbilder (mit Artwork-Auswahl)'],['tip','Großansicht mit Kartentext beim Überfahren mit der Maus'],['again','Feld „+1 weitere Kopie“ nach dem Hinzufügen'],['just','Zuletzt hinzugefügte Karte hervorheben'],['jump','Nach dem Hinzufügen zur neuen Karte springen'],['kp','Spalte Kaufpreis'],['bg','Deck-Hintergrund aus Artworks'],['pres','Anzeigen, wer gerade in derselben Liste ist']]],
   ['Decks',[['ban','Banlist-Markierung / Genesys-Punkte'],['dcheck','Turnier-Check in Decks (pro Deck schaltbar)']]],
   ['Übersicht',[['ov-alarm','Hinweis bei starken Preisänderungen'],['ov-invest','Kaufpreis und Gewinn'],['ov-kinds','Wert nach Tag'],['ov-lists','Wertvollste Listen'],['ov-top','Wertvollste Karten'],['ov-moves','Größte Preisbewegungen']]],
-  ['Menü',[['nav-suche','Reiter „Kartensuche“'],['nav-aus','Reiter „Auswertungen“'],['nav-hilfe','Reiter „Hilfe“']]]];
+  ['Menü',[['nav-suche','Reiter „Kartensuche“'],['nav-aus','Reiter „Auswertungen“'],['nav-tur','Reiter „Turniere“'],['nav-hilfe','Reiter „Hilfe“']]]];
 const ALRM=()=>({p:15,min:1,ref:1,...(UI.alarm||{})});  // ref: 0 = Ø gestern, 1 = Ø 7 Tage, 2 = Ø 30 Tage
 const TRD=()=>({keep:3,min:0.5,...(UI.trade||{})});
-function applyUI(){setTimeout(fitBig,50);$('#fig')?.classList.toggle('hide',!SHOW('chart'));for(const [k,h] of [['nav-suche','#suche'],['nav-aus','#auswertung'],['nav-hilfe','#hilfe']])document.querySelector(`#nav a[href="${h}"]`)?.classList.toggle('hide',!SHOW(k));document.fonts?.ready.then(()=>fitBig());const r=document.documentElement;r.classList.toggle('notot',!SHOW('total'));r.dataset.skin=UI.skin||'violett';if(UI.mode)r.dataset.theme=UI.mode;else delete r.dataset.theme;applyCustom();
+function applyUI(){setTimeout(fitBig,50);$('#fig')?.classList.toggle('hide',!SHOW('chart'));for(const [k,h] of [['nav-suche','#suche'],['nav-aus','#auswertung'],['nav-tur','#turniere'],['nav-hilfe','#hilfe']])document.querySelector(`#nav a[href="${h}"]`)?.classList.toggle('hide',!SHOW(k));document.fonts?.ready.then(()=>fitBig());const r=document.documentElement;r.classList.toggle('notot',!SHOW('total'));r.dataset.skin=UI.skin||'violett';if(UI.mode)r.dataset.theme=UI.mode;else delete r.dataset.theme;applyCustom();
   for(const k in KINDS)r.style.setProperty('--k-'+k,(UI.kc||{})[k]||kdef(k));
   document.querySelector('meta[name=theme-color]')?.setAttribute('content',getComputedStyle(r).getPropertyValue('--band').trim()||'#241a30')}
 function saveUI(){localStorage.setItem('ygo-ui',JSON.stringify(UI));applyUI();if(typeof drawChart==='function')drawChart()}
@@ -1044,7 +1147,7 @@ function accDlg(first){openDlg(`<h2>${first?'Wie möchtest du heißen?':'Konto'}
   async f=>{const {data,error}=await sb.auth.updateUser({data:{username:f.un.value.trim()}});if(error){toast('Fehler: '+error.message);return}if(data?.user)SESSION={...SESSION,user:data.user};setRole(ROLE);lastPres='';trackPres();toast('Benutzername gespeichert')});
   if(first)$('#dlgf').querySelector('button[value=x]').addEventListener('click',()=>localStorage.setItem('ygo-unskip','1'));
   if(!first){$('#pwc').onclick=()=>{$('#dlg').close();pwDlg()};$('#out').onclick=async()=>{await sb.auth.signOut();location.reload()}}}
-async function loadSettings(){const {data,error}=await sb.from('settings').select('*').not('key','like','log-%');SETTINGS_OK=!error;if(error)return;const ko=(data||[]).find(x=>x.key==='korder')?.value;if(Array.isArray(ko)){KORDER=ko;localStorage.setItem('ygo-korder',JSON.stringify(ko))}const kb=(data||[]).find(x=>x.key==='kbase')?.value;if(kb){KB=kb;localStorage.setItem('ygo-kbase',JSON.stringify(kb))}const k=(data||[]).find(x=>x.key==='kinds');setKinds(k?.value);ART=(data||[]).find(x=>x.key==='art')?.value||{};ALIAS=(data||[]).find(x=>x.key==='alias')?.value||{};TCHK=(data||[]).find(x=>x.key==='tcheck')?.value||{};const wh=(data||[]).find(x=>x.key==='wh')?.value;if(wh){WH={man:false,fm:true,haves:[],wants:[],...wh};localStorage.setItem('ygo-wh',JSON.stringify(WH))}FZ=null;CUST={};for(const x of data||[])if(/^ca-/.test(x.key)&&x.value?.img)CUST[x.key]=x.value;localStorage.setItem('ygo-cust',JSON.stringify(CUST));const rf=(data||[]).find(x=>x.key==='rarfix')?.value;if(rf){RARFIX=rf;localStorage.setItem('ygo-rarfix',JSON.stringify(rf));PCACHE.clear()}const am=(data||[]).find(x=>x.key==='artmap')?.value;if(am){ARTMAP=am;localStorage.setItem('ygo-artmap',JSON.stringify(am))}const aj=(data||[]).find(x=>x.key==='adj')?.value;if(aj){ADJ=mergeAdj(aj);localStorage.setItem('ygo-adj',JSON.stringify(ADJ))}applyUI();const h=route();setArt(h.startsWith('ort-')?h.slice(4):null)}
+async function loadSettings(){const {data,error}=await sb.from('settings').select('*').not('key','like','log-%');SETTINGS_OK=!error;if(error)return;const ko=(data||[]).find(x=>x.key==='korder')?.value;if(Array.isArray(ko)){KORDER=ko;localStorage.setItem('ygo-korder',JSON.stringify(ko))}const kb=(data||[]).find(x=>x.key==='kbase')?.value;if(kb){KB=kb;localStorage.setItem('ygo-kbase',JSON.stringify(kb))}const k=(data||[]).find(x=>x.key==='kinds');setKinds(k?.value);ART=(data||[]).find(x=>x.key==='art')?.value||{};ALIAS=(data||[]).find(x=>x.key==='alias')?.value||{};TCHK=(data||[]).find(x=>x.key==='tcheck')?.value||{};{const N={};for(const x of data||[])if(/^tour-/.test(x.key)&&x.value?.id)N[x.value.id]=x.value;TOURS=N;localStorage.setItem('ygo-tours',JSON.stringify(N))}const wh=(data||[]).find(x=>x.key==='wh')?.value;if(wh){WH={man:false,fm:true,haves:[],wants:[],...wh};localStorage.setItem('ygo-wh',JSON.stringify(WH))}FZ=null;CUST={};for(const x of data||[])if(/^ca-/.test(x.key)&&x.value?.img)CUST[x.key]=x.value;localStorage.setItem('ygo-cust',JSON.stringify(CUST));const rf=(data||[]).find(x=>x.key==='rarfix')?.value;if(rf){RARFIX=rf;localStorage.setItem('ygo-rarfix',JSON.stringify(rf));PCACHE.clear()}const am=(data||[]).find(x=>x.key==='artmap')?.value;if(am){ARTMAP=am;localStorage.setItem('ygo-artmap',JSON.stringify(am))}const aj=(data||[]).find(x=>x.key==='adj')?.value;if(aj){ADJ=mergeAdj(aj);localStorage.setItem('ygo-adj',JSON.stringify(ADJ))}applyUI();const h=route();setArt(h.startsWith('ort-')?h.slice(4):null)}
 async function saveKinds(list){const {error}=await sb.from('settings').upsert({key:'kinds',value:list,upd:Date.now()});if(error){toast('Speichern fehlgeschlagen: '+error.message);return false}setKinds(list);rerender();return true}
 function adjDlg(){
   const row=(g,[k,n])=>`<tr><td><span class="cn">${g==='l'?flag(k):condB(k)}&nbsp; <span class="mut">${esc(n)}</span></span></td><td class="num"><input class="pr" type="number" step="1" min="-100" max="100" data-g="${g}" data-k="${k}" value="${ADJ[g]?.[k]??0}"${canWrite?'':' disabled'}> %</td></tr>`;
@@ -1272,7 +1375,7 @@ const TIPS={oc:'Sucht nicht nur in Listennamen, sondern auch in den Karten darin
   's:ban':'Markiert Karten mit ihrem Banlist-Status oder ihren Genesys-Punkten','s:dcheck':'Bietet in jedem Deck den Turnier-Check an (Format pro Deck wählbar)',
   's:ov-alarm':'Hinweis in der Übersicht, wenn sich Kartenpreise stark verändert haben','s:ov-invest':'Zeigt in der Übersicht Kaufpreis und Gewinn deiner Sammlung',
   's:ov-kinds':'Zeigt den Wert je Tag (Deck, Binder, Kiste …)','s:ov-lists':'Zeigt deine wertvollsten Listen','s:ov-top':'Zeigt deine wertvollsten Karten',
-  's:ov-moves':'Zeigt Karten mit den größten Preisänderungen','s:nav-suche':'Reiter „Kartensuche“ im Menü anzeigen','s:nav-aus':'Reiter „Auswertungen“ im Menü anzeigen','s:nav-hilfe':'Reiter „Hilfe“ im Menü anzeigen',
+  's:ov-moves':'Zeigt Karten mit den größten Preisänderungen','s:nav-suche':'Reiter „Kartensuche“ im Menü anzeigen','s:nav-aus':'Reiter „Auswertungen“ im Menü anzeigen','s:nav-tur':'Reiter „Turniere“ im Menü anzeigen','s:nav-hilfe':'Reiter „Hilfe“ im Menü anzeigen',
   's-aon':'Schaltet den Preisalarm komplett ein oder aus (Hinweise in Übersicht und Auswertungen)','s-ton':'Zeigt den Reiter „Tausch & Verkauf“ unter Auswertungen an oder blendet ihn ganz aus',
   's-tman':'An: Die Tauschliste startet leer und du fügst Karten selbst hinzu. Aus: Überzählige Karten werden automatisch ermittelt',
   's-whon':'Zeigt den Reiter „Wants & Haves“ unter Auswertungen an oder blendet ihn ganz aus','s-whfm':'Karten, die in deinen Listen als „Fehlt“ markiert sind, erscheinen automatisch bei den Wants','s-whfm2':'Karten, die in deinen Listen als „Fehlt“ markiert sind, erscheinen automatisch bei den Wants'};

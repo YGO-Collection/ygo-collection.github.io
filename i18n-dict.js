@@ -705,5 +705,78 @@ Bilder werden verkleinert und nur auf diesem Gerät gespeichert.|Images are scal
 Bild ist zu groß für den Gerätespeicher|Image is too large for device storage|Image trop grande pour le stockage de l'appareil|Immagine troppo grande per la memoria del dispositivo|Imagen demasiado grande para el almacenamiento|Imagem grande demais para o armazenamento|画像が大きすぎて保存できません|이미지가 너무 커서 저장할 수 없습니다
 Gesamtwert der Sammlung|Total collection value|Valeur totale de la collection|Valore totale della collezione|Valor total de la colección|Valor total da coleção|コレクションの総額|컬렉션 총액
 Blendet die große Gesamtsumme oben aus; Kartenzahl, Stand und Diagramm werden dafür größer angezeigt|Hides the large total at the top; card count, date and chart are shown larger instead|Masque le grand total en haut ; le nombre de cartes, la date et le graphique s'affichent en plus grand|Nasconde il totale grande in alto; numero di carte, data e grafico vengono mostrati più grandi|Oculta el total grande arriba; el número de cartas, la fecha y el gráfico se muestran más grandes|Oculta o total grande no topo; número de cartas, data e gráfico aparecem maiores|上部の大きな総額を非表示にし、枚数・日付・グラフを大きく表示します|상단의 큰 총액을 숨기고 카드 수, 날짜, 차트를 더 크게 표시합니다
+Turniere|Tournaments|Tournois|Tornei|Torneos|Torneios|大会|토너먼트
+Turnier|Tournament|Tournoi|Torneo|Torneo|Torneio|大会|토너먼트
+Swiss|Swiss|Swiss (rondes suisses)|Svizzero|Suizo|Suíço|スイスドロー|스위스
+K.-o. (Single Elimination)|Single elimination|Élimination directe|Eliminazione diretta|Eliminación directa|Eliminação simples|シングルエリミネーション|싱글 엘리미네이션
+Jeder gegen jeden (Round Robin)|Round robin|Toutes rondes (round robin)|Girone all'italiana (round robin)|Todos contra todos (round robin)|Todos contra todos (round robin)|総当たり戦|리그전(라운드 로빈)
+Freilos|Bye|Bye (exempt)|Bye|Bye (descanso)|Bye (folga)|不戦勝|부전승
+Zeit ist um!|Time's up!|Temps écoulé !|Tempo scaduto!|¡Se acabó el tiempo!|O tempo acabou!|時間切れ！|시간 종료!
+Neues Turnier|New tournament|Nouveau tournoi|Nuovo torneo|Nuevo torneo|Novo torneio|新しい大会|새 토너먼트
+Für kleine private Turniere: Swiss, K.-o. oder Jeder gegen jeden, mit Rundentimer, Tabelle und Tiebreakern (OMW %, GW %).|For small private tournaments: Swiss, single elimination or round robin, with round timer, standings and tiebreakers (OMW %, GW %).|Pour les petits tournois privés : rondes suisses, élimination directe ou toutes rondes, avec minuteur, classement et départages (OMW %, GW %).|Per piccoli tornei privati: svizzero, eliminazione diretta o girone, con timer, classifica e spareggi (OMW %, GW %).|Para pequeños torneos privados: suizo, eliminación directa o todos contra todos, con temporizador, clasificación y desempates (OMW %, GW %).|Para pequenos torneios privados: suíço, eliminação simples ou todos contra todos, com cronômetro, classificação e desempates (OMW %, GW %).|小さなプライベート大会向け：スイスドロー、シングルエリミネーション、総当たり。ラウンドタイマー、順位表、タイブレーク（OMW %、GW %）付き。|소규모 개인 토너먼트용: 스위스, 싱글 엘리미네이션, 리그전. 라운드 타이머, 순위표, 타이브레이커(OMW %, GW %) 포함.
+Beendet|Finished|Terminé|Concluso|Finalizado|Encerrado|終了|종료
+Runde #|Round #|Ronde #|Turno #|Ronda #|Rodada #|ラウンド#|라운드 #
+Noch nicht gestartet|Not started yet|Pas encore commencé|Non ancora iniziato|Aún no ha comenzado|Ainda não começou|未開始|아직 시작 안 함
+Noch keine Turniere angelegt.|No tournaments yet.|Aucun tournoi pour l'instant.|Ancora nessun torneo.|Aún no hay torneos.|Ainda não há torneios.|まだ大会がありません。|아직 토너먼트가 없습니다.
+Turnier bearbeiten|Edit tournament|Modifier le tournoi|Modifica torneo|Editar torneo|Editar torneio|大会を編集|토너먼트 편집
+z. B. Freitagsrunde|e.g. Friday night|p. ex. soirée du vendredi|es. serata del venerdì|p. ej. noche de viernes|ex.: sexta à noite|例：金曜の大会|예: 금요일 모임
+Datum|Date|Date|Data|Fecha|Data|日付|날짜
+Format|Format|Format|Formato|Formato|Formato|形式|형식
+Matches|Matches|Matchs|Match|Partidas|Partidas|マッチ|매치
+Best of 1|Best of 1|Best of 1|Best of 1|Al mejor de 1|Melhor de 1|1本勝負|단판
+Best of 3|Best of 3|Best of 3|Best of 3|Al mejor de 3|Melhor de 3|3本勝負|3판 2선승
+Rundenzeit (Minuten)|Round time (minutes)|Durée de ronde (minutes)|Durata turno (minuti)|Tiempo de ronda (minutos)|Tempo da rodada (minutos)|ラウンド時間（分）|라운드 시간(분)
+Swiss-Runden (0 = automatisch)|Swiss rounds (0 = automatic)|Rondes suisses (0 = automatique)|Turni svizzeri (0 = automatico)|Rondas suizas (0 = automático)|Rodadas suíças (0 = automático)|スイスラウンド数（0 = 自動）|스위스 라운드 (0 = 자동)
+Top Cut nach Swiss|Top cut after Swiss|Top cut après les rondes suisses|Top cut dopo lo svizzero|Top cut tras el suizo|Top cut após o suíço|スイス後の決勝トーナメント|스위스 후 본선
+Kein Top Cut|No top cut|Pas de top cut|Nessun top cut|Sin top cut|Sem top cut|決勝トーナメントなし|본선 없음
+Top 2 (Finale)|Top 2 (final)|Top 2 (finale)|Top 2 (finale)|Top 2 (final)|Top 2 (final)|トップ2（決勝）|톱 2 (결승)
+Top 4|Top 4|Top 4|Top 4|Top 4|Top 4|トップ4|톱 4
+Top 8|Top 8|Top 8|Top 8|Top 8|Top 8|トップ8|톱 8
+Spieler (einer pro Zeile)|Players (one per line)|Joueurs (un par ligne)|Giocatori (uno per riga)|Jugadores (uno por línea)|Jogadores (um por linha)|プレイヤー（1行に1人）|플레이어 (한 줄에 한 명)
+Neue Namen werden als Nachzügler ab der nächsten Runde gepaart. Entfernte Namen werden als ausgestiegen markiert.|New names join as late entries from the next round. Removed names are marked as dropped.|Les nouveaux noms sont appariés à partir de la ronde suivante. Les noms retirés sont marqués comme abandonnés.|I nuovi nomi vengono abbinati dal turno successivo. I nomi rimossi risultano ritirati.|Los nombres nuevos se emparejan desde la siguiente ronda. Los eliminados se marcan como retirados.|Novos nomes entram a partir da próxima rodada. Nomes removidos ficam marcados como desistentes.|新しい名前は次のラウンドから組み合わせに入ります。削除した名前はドロップ扱いになります。|새 이름은 다음 라운드부터 매칭됩니다. 삭제한 이름은 기권으로 표시됩니다.
+Mindestens 2 Spieler|At least 2 players|Au moins 2 joueurs|Almeno 2 giocatori|Al menos 2 jugadores|Pelo menos 2 jogadores|2人以上必要です|최소 2명
+Dieses Turnier gibt es nicht (mehr).|This tournament doesn't exist (anymore).|Ce tournoi n'existe pas (plus).|Questo torneo non esiste (più).|Este torneo no existe (ya).|Este torneio não existe (mais).|この大会は存在しません。|이 토너먼트는 존재하지 않습니다.
+Finale|Final|Finale|Finale|Final|Final|決勝|결승
+Halbfinale|Semifinal|Demi-finale|Semifinale|Semifinal|Semifinal|準決勝|준결승
+Viertelfinale|Quarterfinal|Quart de finale|Quarti di finale|Cuartos de final|Quartas de final|準々決勝|8강
+K.-o.-Runde *|Elimination round *|Tour éliminatoire *|Turno a eliminazione *|Ronda eliminatoria *|Rodada eliminatória *|トーナメント*回戦|토너먼트 *라운드
+Runde *|Round *|Ronde *|Turno *|Ronda *|Rodada *|ラウンド*|라운드 *
+Unentschieden|Draw|Égalité|Pareggio|Empate|Empate|引き分け|무승부
+Ergebnis löschen|Clear result|Effacer le résultat|Cancella risultato|Borrar resultado|Apagar resultado|結果を消去|결과 지우기
+Turnier starten (Runde 1 paaren)|Start tournament (pair round 1)|Lancer le tournoi (apparier la ronde 1)|Avvia torneo (abbina turno 1)|Iniciar torneo (emparejar ronda 1)|Iniciar torneio (emparelhar rodada 1)|大会開始（第1ラウンドの組み合わせ）|토너먼트 시작 (1라운드 매칭)
+Nächste Runde paaren|Pair next round|Apparier la ronde suivante|Abbina turno successivo|Emparejar siguiente ronda|Emparelhar próxima rodada|次のラウンドを組む|다음 라운드 매칭
+Top Cut starten|Start top cut|Lancer le top cut|Avvia top cut|Iniciar top cut|Iniciar top cut|決勝トーナメント開始|본선 시작
+Turnier beenden|Finish tournament|Terminer le tournoi|Concludi torneo|Finalizar torneo|Encerrar torneio|大会を終了|토너먼트 종료
+← Turniere|← Tournaments|← Tournois|← Tornei|← Torneos|← Torneios|← 大会|← 토너먼트
+Drucken|Print|Imprimer|Stampa|Imprimir|Imprimir|印刷|인쇄
+Spieler|Players|Joueurs|Giocatori|Jugadores|Jogadores|プレイヤー|플레이어
+# Spieler|# players|# joueurs|# giocatori|# jugadores|# jogadores|#人|#명
+# Swiss-Runden|# Swiss rounds|# rondes suisses|# turni svizzeri|# rondas suizas|# rodadas suíças|スイス#ラウンド|스위스 #라운드
+Sieger:|Winner:|Vainqueur :|Vincitore:|Ganador:|Vencedor:|優勝：|우승:
+Sieger|Winner|Vainqueur|Vincitore|Ganador|Vencedor|優勝|우승
+Pause|Pause|Pause|Pausa|Pausa|Pausar|一時停止|일시 정지
+Start|Start|Démarrer|Avvia|Iniciar|Iniciar|開始|시작
++1 Min|+1 min|+1 min|+1 min|+1 min|+1 min|+1分|+1분
+−1 Min|−1 min|−1 min|−1 min|−1 min|−1 min|−1分|−1분
+Vollbild|Full screen|Plein écran|Schermo intero|Pantalla completa|Tela cheia|全画面|전체 화면
+Paarungen|Pairings|Appariements|Abbinamenti|Emparejamientos|Emparelhamentos|組み合わせ|매칭
+Noch keine Runde gepaart.|No round paired yet.|Aucune ronde appariée.|Nessun turno abbinato.|Aún no hay rondas emparejadas.|Nenhuma rodada emparelhada ainda.|まだ組み合わせがありません。|아직 매칭된 라운드가 없습니다.
+Erst alle Ergebnisse eintragen|Enter all results first|Saisis d'abord tous les résultats|Inserisci prima tutti i risultati|Introduce primero todos los resultados|Insira primeiro todos os resultados|先にすべての結果を入力してください|먼저 모든 결과를 입력하세요
+Nächste Runde (erst alle Ergebnisse eintragen)|Next round (enter all results first)|Ronde suivante (saisis d'abord tous les résultats)|Turno successivo (inserisci prima tutti i risultati)|Siguiente ronda (introduce primero todos los resultados)|Próxima rodada (insira primeiro todos os resultados)|次のラウンド（先に全結果を入力）|다음 라운드 (먼저 모든 결과 입력)
+Turnier jetzt beenden|End tournament now|Terminer le tournoi maintenant|Concludi ora il torneo|Finalizar el torneo ahora|Encerrar o torneio agora|今すぐ大会を終了|지금 토너먼트 종료
+Tabelle|Standings|Classement|Classifica|Clasificación|Classificação|順位表|순위표
+Punkte|Points|Points|Punti|Puntos|Pontos|ポイント|포인트
+S-N-U|W-L-D|V-D-N|V-S-P|G-P-E|V-D-E|勝-負-分|승-패-무
+Durchschnittliche Match-Gewinnquote der Gegner|Opponents' average match win rate|Taux moyen de victoires des adversaires|Percentuale media di vittorie degli avversari|Porcentaje medio de victorias de los rivales|Taxa média de vitórias dos adversários|対戦相手の平均マッチ勝率|상대의 평균 매치 승률
+Eigene Spiel-Gewinnquote|Own game win rate|Taux de victoires en parties|Percentuale di partite vinte|Porcentaje de partidas ganadas|Taxa de jogos vencidos|自分のゲーム勝率|자신의 게임 승률
+ausgestiegen|dropped|abandon|ritirato|retirado|desistiu|ドロップ|기권
+Wieder rein|Re-enter|Réintégrer|Rientra|Reincorporar|Voltar|復帰|복귀
+Aussteigen|Drop|Abandonner|Ritirati|Retirarse|Desistir|ドロップ|기권
+Sieg 3, Unentschieden 1, Niederlage 0 Punkte. Freilos zählt als Sieg. Gleichstand: OMW %, dann GW %, dann OOMW %.|Win 3, draw 1, loss 0 points. A bye counts as a win. Ties: OMW %, then GW %, then OOMW %.|Victoire 3, nul 1, défaite 0 point. Un bye compte comme une victoire. Égalité : OMW %, puis GW %, puis OOMW %.|Vittoria 3, pareggio 1, sconfitta 0 punti. Il bye vale come vittoria. Parità: OMW %, poi GW %, poi OOMW %.|Victoria 3, empate 1, derrota 0 puntos. Un bye cuenta como victoria. Empates: OMW %, luego GW %, luego OOMW %.|Vitória 3, empate 1, derrota 0 pontos. Bye conta como vitória. Desempate: OMW %, depois GW %, depois OOMW %.|勝ち3、引き分け1、負け0ポイント。不戦勝は勝ち扱い。同点時：OMW %、次にGW %、次にOOMW %。|승 3, 무 1, 패 0점. 부전승은 승리로 계산. 동점: OMW %, 그다음 GW %, 그다음 OOMW %.
+Frühere Runden|Earlier rounds|Rondes précédentes|Turni precedenti|Rondas anteriores|Rodadas anteriores|過去のラウンド|이전 라운드
+Turnier jetzt beenden? Die aktuelle Tabelle gilt als Endstand.|End the tournament now? The current standings become final.|Terminer le tournoi maintenant ? Le classement actuel devient définitif.|Concludere ora il torneo? La classifica attuale diventa definitiva.|¿Finalizar el torneo ahora? La clasificación actual será la final.|Encerrar o torneio agora? A classificação atual será a final.|今すぐ大会を終了しますか？現在の順位が最終結果になります。|지금 토너먼트를 종료할까요? 현재 순위가 최종 결과가 됩니다.
+Turnier „*“ löschen?|Delete tournament "*"?|Supprimer le tournoi « * » ?|Eliminare il torneo "*"?|¿Eliminar el torneo «*»?|Excluir o torneio "*"?|大会「*」を削除しますか？|토너먼트 "*"을(를) 삭제할까요?
+Reiter „Turniere“|"Tournaments" tab|Onglet « Tournois »|Scheda "Tornei"|Pestaña «Torneos»|Aba "Torneios"|「大会」タブ|"토너먼트" 탭
+Reiter „Turniere“ im Menü anzeigen|Show the "Tournaments" tab in the menu|Afficher l'onglet « Tournois » dans le menu|Mostra la scheda "Tornei" nel menu|Mostrar la pestaña «Torneos» en el menú|Mostrar a aba "Torneios" no menu|メニューに「大会」タブを表示|메뉴에 "토너먼트" 탭 표시
 `);
 window.I18N_ADD=add;return D})();
