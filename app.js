@@ -876,6 +876,30 @@ const grpDecks=g=>g?allDecks().filter(l=>g==='all'||dGrp(l.id)===g):[];
 async function setGrp(id,g){const l=LOCS.get(id);if(!l)return false;let n=(l.note||'').trim();const re=/\b(high|mid|low)\b/i;
   n=re.test(n)?(g?n.replace(re,g):n.replace(re,'').replace(/^[\s·,;-]+|[\s·,;-]+$/g,'')):(g?(n?g+' · '+n:g):n);
   const {error}=await sb.from('locs').update({note:n,upd:Date.now()}).eq('id',id);if(error){toast('Speichern fehlgeschlagen: '+error.message);return false}LOCS.set(id,{...l,note:n});return true}
+/* Deck-Gruppen aus einer eingefügten Liste (z. B. Excel-Spalten High / Mid / Low) übernehmen */
+const gNorm=s=>String(s).toLowerCase().replace(/ä/g,'ae').replace(/ö/g,'oe').replace(/ü/g,'ue').replace(/ß/g,'ss').replace(/[^a-z0-9]/g,'');
+function lev(a,b){if(a===b)return 0;const m=a.length,n=b.length;if(!m||!n)return m||n;let p=Array.from({length:n+1},(_,j)=>j);for(let i=1;i<=m;i++){const c=[i];for(let j=1;j<=n;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c}return p[n]}
+const gSim=(a,b)=>{a=gNorm(a);b=gNorm(b);if(!a||!b)return 0;if(a===b)return 1;const s=a.length<b.length?a:b,l=s===a?b:a;if(s.length>=3&&l.startsWith(s))return .92;if(s.length>=4&&l.includes(s))return .88;return 1-lev(a,b)/Math.max(a.length,b.length)};
+function gParse(txt){const rows=txt.split(/\r?\n/).map(r=>r.split('\t'));let cols=DGRP.slice();const h=rows[0]?.map(c=>(/\b(high|mid|low)\b/i.exec(c)||[])[1]);
+  if(h&&h.some(Boolean)){cols=h.map(x=>x?DGRP.find(g=>g.toLowerCase()===x.toLowerCase()):'');rows.shift()}
+  const E=[];for(const r of rows)r.forEach((c,i)=>{c=c.trim();if(c&&cols[i])E.push({n:c,g:cols[i]})});return E}
+function gMatch(E){const D=allDecks(),C=[];E.forEach((e,i)=>D.forEach(d=>{const s=gSim(e.n,d.name);if(s>=.72)C.push([s,i,d.id])}));C.sort((a,b)=>b[0]-a[0]);
+  const ue=new Set(),ud=new Set();for(const [s,i,id] of C){if(ue.has(i)||ud.has(id))continue;ue.add(i);ud.add(id);E[i].id=id;E[i].s=s}return E}
+function grpDlg(){openDlg(`<h2>Deck-Gruppen</h2>
+  <p class="mut" style="margin:0;font-size:14px">Füge eine Liste mit den Spalten High, Mid und Low ein (z. B. aus Excel kopiert). Die Namen werden mit deinen Decks abgeglichen; die Gruppe wird in die Notiz des Decks geschrieben.</p>
+  <textarea id="gtx" rows="6" placeholder="High&#9;Mid&#9;Low"></textarea><div id="gprev"></div>
+  <details><summary>Einzeln zuweisen</summary><input type="search" id="tgq" placeholder="Deck suchen …" style="width:100%"><div class="dglist" id="tgl"></div></details>
+  <div class="row"><button value="cancel" formnovalidate>Schließen</button><span class="sp"></span><button class="pri" value="ok" id="gok" disabled>Gruppen übernehmen</button></div>`,async f=>{
+    const todo=[];for(const s of f.querySelectorAll('select[data-gi]')){const id=s.value,g=s.dataset.g;if(id&&dGrp(id)!==g)todo.push([id,g])}
+    let ok=0;for(const [id,g] of todo){if(await setGrp(id,g))ok++}toast(_t(`${ok} Decks aktualisiert`));render()});
+  let E=[];const D=allDecks(),opts=sel=>`<option value="">– nicht zuordnen –</option>${D.map(d=>`<option value="${esc(d.id)}"${d.id===sel?' selected':''}>${esc(d.name)}</option>`).join('')}`;
+  const prev=()=>{E=gMatch(gParse($('#gtx').value));const ok=E.filter(e=>e.id).length,miss=E.length-ok,used=new Set(E.map(e=>e.id)),rest=D.filter(d=>!used.has(d.id));$('#gok').disabled=!ok;
+    $('#gprev').innerHTML=E.length?`<p style="margin:6px 0"><b>${ok}</b> <span>zugeordnet</span>${miss?` · <b style="color:var(--bad)">${miss}</b> <span>ohne Treffer</span>`:''} · <span>${rest.length} Decks nicht in der Liste</span></p>
+    <div class="tscr" style="max-height:45vh;overflow:auto"><table class="tsd"><thead><tr><th>Liste</th><th>Gruppe</th><th>Deck</th></tr></thead><tbody>${E.map((e,i)=>`<tr${e.id&&e.s<1?' class="gfz"':''}><td>${esc(e.n)}</td><td>${e.g}</td><td><select data-gi="${i}" data-g="${e.g}">${opts(e.id)}</select>${e.id&&e.s<1?' <small class="mut">≈</small>':''}</td></tr>`).join('')}</tbody></table></div>
+    ${rest.length?`<details><summary>Decks nicht in der Liste (${rest.length})</summary><p class="mut" style="font-size:14px">${rest.map(d=>esc(d.name)).join(', ')}</p></details>`:''}`:''};
+  $('#gtx').oninput=prev;
+  const glist=()=>{const q=($('#tgq').value||'').trim().toLowerCase();$('#tgl').innerHTML=allDecks().filter(l=>!q||l.name.toLowerCase().includes(q)).map(l=>`<div class="dgr"><span>${esc(l.name)}</span><span class="seg">${[...DGRP,''].map(g=>`<button type="button" class="sm ${dGrp(l.id)===g?'pri':'ghost'}" data-g="${g}" data-l="${esc(l.id)}"${canWrite?'':' disabled'}>${g||'–'}</button>`).join('')}</span></div>`).join('')||'<p class="mut">Keine Decks gefunden.</p>'};
+  $('#tgl').onclick=async e=>{const b=e.target.closest('[data-l]');if(!b)return;b.disabled=true;if(await setGrp(b.dataset.l,b.dataset.g))glist();else b.disabled=false};$('#tgq').oninput=glist;glist()}
 /* Deck K.O.: eine Runde = alle verbliebenen Decks. Teilrunden: erst Spieler paaren (jeder erst gegen alle, bevor sich ein Duell wiederholt), dann wählt jeder Spieler eins seiner Decks.
    Hat nur noch ein Spieler Decks übrig, spielen seine Decks gegeneinander; ein einzelnes Rest-Deck bekommt ein Freilos. */
 function dMatchings(L){const out=[];const rec=(rest,cur)=>{if(out.length>30000)return;if(!rest.length){if(cur.length)out.push(cur);return}const [a,...r]=rest;rec(r,cur);r.forEach((b,i)=>rec(r.filter((_,j)=>j!==i),[...cur,[a,b]]))};rec(L,[]);return out}
@@ -1005,11 +1029,11 @@ function vTStat(v){const ALL=Object.values(TOURS).filter(T=>T.fmt==='deck'),L=AL
   $('#tsg').onchange=e=>{TSF.g=e.target.value;vTStat(v)};
   const q=$('#tsq');if(q)q.oninput=()=>{const s=q.value.trim().toLowerCase();for(const tr of v.querySelectorAll('tr[data-q]'))tr.hidden=!!s&&!tr.dataset.q.includes(s);if(s)for(const d of v.querySelectorAll('details'))d.open=true}}
 function vTurniere(v){const L=Object.values(TOURS).sort((a,b)=>(b.d||'').localeCompare(a.d||'')||b.upd-a.upd),VL=Object.entries(TVORL);
-  v.innerHTML=`<div class="row" style="margin-bottom:16px"><h2 style="margin:0">Turniere</h2><span class="sp"></span>${L.some(T=>T.fmt==='deck')?'<button class="ghost" id="tstat">📊 <span>Statistik</span></button>':''}${canWrite?'<button class="pri" id="tnew">Neues Turnier</button>':''}</div>
+  v.innerHTML=`<div class="row" style="margin-bottom:16px"><h2 style="margin:0">Turniere</h2><span class="sp"></span>${L.some(T=>T.fmt==='deck')?'<button class="ghost" id="tstat">📊 <span>Statistik</span></button>':''}${canWrite?'<button class="ghost" id="tgrp">Deck-Gruppen</button><button class="pri" id="tnew">Neues Turnier</button>':''}</div>
   <p class="mut" style="margin-top:0">Für kleine private Turniere: Deck K.O., Swiss, K.-o. oder Jeder gegen jeden, mit Rundentimer, Tabelle und Tiebreakern (OMW %, GW %).</p>
   ${canWrite&&VL.length?`<div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:14px"><span class="mut">Aus Vorlage:</span>${VL.map(([k,x])=>`<button type="button" class="sm" data-tv="${esc(k)}">▶ ${esc(x.n)}</button>`).join('')}</div>`:''}
   <div class="tlist">${L.map(T=>`<a class="tcard" href="#turnier-${esc(T.id)}"><b>${esc(T.n)}</b><span class="mut">${esc(T.d||'')} · <span>${esc(TFMT[T.fmt])}</span> · Bo${T.bo} · <span>${T.P.length} Spieler</span>${T.fmt==='deck'?` · <span>${(T.D||[]).length} Decks</span>${T.grp&&T.grp!=='all'?' · '+esc(T.grp):''}`:''}</span><span class="tst ${T.done?'fin':'run'}">${T.done?`<span>Beendet</span> · <span>Sieger:</span> ${tPn(T,T.win)}`:T.R.length?`<span>Runde ${T.R.length}</span>`:T.ph==='draft'?'<span>Deck-Auswahl läuft</span>':'Noch nicht gestartet'}</span></a>`).join('')||'<p class="mut">Noch keine Turniere angelegt.</p>'}</div>`;
-  const b=$('#tnew');if(b)b.onclick=()=>tourDlg();const s=$('#tstat');if(s)s.onclick=()=>location.hash='turnier-statistik';
+  const b=$('#tnew');if(b)b.onclick=()=>tourDlg();const s=$('#tstat');if(s)s.onclick=()=>location.hash='turnier-statistik';const gb=$('#tgrp');if(gb)gb.onclick=grpDlg;
   for(const x of v.querySelectorAll('[data-tv]'))x.onclick=()=>tourDlg(null,x.dataset.tv)}
 function tourDlg(T0,vid){const V=!T0&&vid&&TVORL[vid];
   const T=T0||{id:rid(),n:V?.tn||'',d:today(),fmt:V?.fmt||'deck',bo:V?.bo||1,min:V?.min||40,cut:V?.cut||0,rounds:V?.rounds||0,nd:V?.nd||8,src:V?.src||'pool',grp:V?.grp||'',P:(V?.pl||[]).map(n=>({id:rid(),n,drop:0})),R:[]};
