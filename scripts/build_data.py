@@ -196,6 +196,28 @@ for lg, data in LOC.items():
     if not data: continue
     json.dump({'v': stand, 't': {c['id']: c.get('desc', '') for c in data if c.get('desc')}}, open(os.path.join(OUT, f'texts-{lg}.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
     if lg != 'de': json.dump({'v': stand, 'n': {c['id']: c['name'] for c in data}}, open(os.path.join(OUT, f'names-{lg}.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
+# ---- Kartennamen/-texte Japanisch, Koreanisch, Spanisch (kostenlos aus der offenen YGOPro-Datenbank von MyCard, gleiche Passcodes)
+def mycard_loc():
+    import sqlite3, tempfile
+    ids = {c[0] for c in cards}
+    for lg, loc in (('ja', 'ja-JP'), ('ko', 'ko-KR'), ('es', 'es-ES')):
+        url = f'https://raw.githubusercontent.com/mycard/ygopro-database/master/locales/{loc}/cards.cdb'
+        f = os.path.join(os.environ.get('YGO_CACHE') or tempfile.gettempdir(), f'mycard-{loc}.cdb')
+        try:
+            if not os.path.exists(f) or not os.environ.get('YGO_CACHE'):
+                with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=300) as r: open(f, 'wb').write(r.read())
+            db = sqlite3.connect(f); N = {}; T = {}
+            for i, n, d in db.execute('select id, name, desc from texts'):
+                if i in ids and n:
+                    N[i] = n
+                    if d: T[i] = d.replace('\r\n', '\n').replace('\r', '\n')
+            db.close()
+            if len(N) < 5000: print('Zu wenige Namen', lg, len(N), file=sys.stderr); continue
+            json.dump({'v': stand, 'n': N}, open(os.path.join(OUT, f'names-{lg}.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
+            json.dump({'v': stand, 't': T}, open(os.path.join(OUT, f'texts-{lg}.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
+            print(lg, len(N), 'Namen,', len(T), 'Texte')
+        except Exception as e: print('MyCard', lg, e, file=sys.stderr)
+mycard_loc()
 json.dump({'v': stand, 'sets': setnames, 'sd': [sdate.get(n, '') or '' for n in setnames], 'p': out}, open(os.path.join(OUT, 'prints.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
 # ---- formats.json: Banlisten (TCG/OCG/GOAT), Format-Legalitaet (misc formats) und Genesys-Punkte, taeglich aktuell
 def fmt_data():

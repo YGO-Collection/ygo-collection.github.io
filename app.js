@@ -36,7 +36,7 @@ async function loadCards(){
     for(const [id,en,de,p,f,b] of j.cards){const c={id,en,de,p,f};if(de&&I18N.lang==='de')c.lo=de;if(b!=null)c.b=b;CARDS.set(id,c);IDX.push([norm(en),norm(de),c]);NAMEMAP.set(norm(en),c);if(de)NAMEMAP.set(norm(de),c)}
   }catch(e){toast('Kartendaten konnten nicht geladen werden')}
   $('#prog').classList.add('hide');render();
-  if(/^(fr|it|pt)$/.test(I18N.lang))fetch(`data/names-${I18N.lang}.json`,{cache:'no-cache'}).then(r=>r.json()).then(j=>{for(const [id,n] of Object.entries(j.n||{})){const c=CARDS.get(+id);if(c&&n!==c.en){c.lo=n;NAMEMAP.set(norm(n),c)}}IDX=[...CARDS.values()].map(c=>[norm(c.en),norm((c.lo||'')+' '+(c.de||'')),c]);rerender()}).catch(()=>{});
+  if(/^(fr|it|pt|es|ja|ko)$/.test(I18N.lang))fetch(`data/names-${I18N.lang}.json`,{cache:'no-cache'}).then(r=>r.json()).then(j=>{for(const [id,n] of Object.entries(j.n||{})){const c=CARDS.get(+id);if(c&&n!==c.en){c.lo=n;NAMEMAP.set(norm(n),c)}}IDX=[...CARDS.values()].map(c=>[norm(c.en),norm((c.lo||'')+' '+(c.de||'')),c]);rerender()}).catch(()=>{});
   fetch('data/avg.json',{cache:'no-cache'}).then(r=>r.json()).then(j=>{AVG=j.a||{};drawChart()}).catch(()=>{});
   fetch('data/products.json',{cache:'no-cache'}).then(r=>r.json()).then(j=>{PROD=new Map(j.p.map(x=>[x[0],x]));PIDX=j.p.map(x=>[norm(x[1]),x]);rerender();updHeader()}).catch(()=>{});
   try{const j=await (await fetch('data/prints.json',{cache:'no-cache'})).json();PRINTS=j.p;PCACHE.clear();CHEAP.clear();SETIDX=null;SETS=j.sets;SDATE=j.sd||[];printsV=j.v;updHeader();rerender();syncRa()}catch(e){toast('Set-Daten konnten nicht geladen werden')}
@@ -65,7 +65,7 @@ const CONDS=[['MT','Mint','#17a2b8'],['NM','Near Mint','#5cb85c'],['EX','Excelle
 const LANGS=[['EN','Englisch','gb'],['US','Amerikanisches Englisch','us'],['DE','Deutsch','de'],['FR','Französisch','fr'],['IT','Italienisch','it'],['ES','Spanisch','es'],['PT','Portugiesisch','pt'],['JP','Japanisch','jp'],['KR','Koreanisch','kr']];
 const ADJ0={c:{MT:0,NM:0,EX:-10,GD:-25,LP:-40,PL:-55,PO:-75},l:{EN:0,US:0,DE:0,FR:0,IT:0,ES:0,PT:0,JP:0,KR:0}};
 const mergeAdj=a=>({c:{...ADJ0.c,...(a?.c||{})},l:{...ADJ0.l,...(a?.l||{})},d:a?.d||''});
-const defCL=()=>{const c=window.I18N?I18N.cardLang():'DE';return /^(EN|DE|FR|IT|PT)$/.test(c)?c:'EN'};  // Kartentexte gibt es frei nur auf EN/DE/FR/IT/PT
+const defCL=()=>{const c=window.I18N?I18N.cardLang():'DE';return /^(EN|DE|FR|IT|PT)$/.test(c)?c:'EN'};  // Standard-Kartensprache (Preisabschlag) bewusst nur EN/DE/FR/IT/PT
 const lgOf=e=>e.lg||(e.id?(ADJ.d||defCL()):'')||'';
 let ADJ=mergeAdj(JSON.parse(localStorage.getItem('ygo-adj')||'null'));
 const flag=k=>{const l=LANGS.find(x=>x[0]===k);return l?`<img class="flag" src="vendor/flags/${l[2]}.svg" alt="${k}" title="${esc(l[1])}">`:''};
@@ -676,7 +676,7 @@ window.addEventListener('hashchange',()=>{if(LASTADD&&location.hash!=='#ort-'+LA
 /* Hover-Vorschau mit englischem Kartentext */
 let TEXTS=null,TXP=null;
 let TEXTL={};
-function loadTexts(){if(!TXP){const ll=/^(de|fr|it|pt)$/.test(I18N.lang)&&SHOW('locnames');TXP=Promise.all([fetch('data/texts.json',{cache:'no-cache'}).then(r=>r.json()).then(j=>{TEXTS=j.t||{}}),ll?fetch(`data/texts-${I18N.lang}.json`,{cache:'no-cache'}).then(r=>r.json()).then(j=>{TEXTL=j.t||{}}).catch(()=>{}):null]).catch(()=>{TEXTS={};TXP=null})}return TXP}
+function loadTexts(){if(!TXP){const ll=/^(de|fr|it|pt|es|ja|ko)$/.test(I18N.lang)&&SHOW('locnames');TXP=Promise.all([fetch('data/texts.json',{cache:'no-cache'}).then(r=>r.json()).then(j=>{TEXTS=j.t||{}}),ll?fetch(`data/texts-${I18N.lang}.json`,{cache:'no-cache'}).then(r=>r.json()).then(j=>{TEXTL=j.t||{}}).catch(()=>{}):null]).catch(()=>{TEXTS={};TXP=null})}return TXP}
 function tipHtml(id,art){const c=card(id),m=+(ALT[id]||id),t=TEXTS?.[m]||TEXTS?.[id];if(!c&&!t)return '';
   const st=t?[t[6],t[5],t[4]!=null?(/link/i.test(t[0])?'LINK-':'★ ')+t[4]:'',t[7]!=null?'Scale '+t[7]:''].filter(Boolean).join(' · '):'';
   const ad=t&&t[2]!=null?`ATK ${t[2]}${t[3]!=null?' / DEF '+t[3]:''}`:'';
