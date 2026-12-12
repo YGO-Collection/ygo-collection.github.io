@@ -6,22 +6,28 @@ jobs:
   p:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with: {ref: probe-of}
       - run: |
           python3 - <<'PY'
-          import json,urllib.request,urllib.parse
+          import json,urllib.request,urllib.parse,re
           UA={'User-Agent':'ygo-collection-probe/1.0'}
           def q(params):
               u='https://yugipedia.com/api.php?'+urllib.parse.urlencode({**params,'format':'json'})
-              try: return json.load(urllib.request.urlopen(urllib.request.Request(u,headers=UA),timeout=30))
-              except Exception as e: return {'err':str(e)}
-          for t in ['Card Gallery:Red-Eyes Black Dragon Exceed','Card Gallery:The Great Gallant Bandit','Card Gallery:Phara the Primordial Goddess','Card Gallery:Red-Eyes Dark Dragoon',"Card Gallery:Dark Magician, the Pharaoh's Servant"]:
-              r=q({'action':'query','titles':t,'prop':'images','imlimit':'500'})
-              if 'err' in r: print(t,r); continue
+              return json.load(urllib.request.urlopen(urllib.request.Request(u,headers=UA),timeout=30))
+          N=json.load(open('names.json'))
+          names=list(N)
+          for i in range(0,len(names),40):
+              part=names[i:i+40]
+              r=q({'action':'query','titles':'|'.join('Card Gallery:'+n for n in part),'prop':'revisions','rvprop':'content','rvslots':'main','redirects':1})
+              norm={x['to']:x['from'] for x in r['query'].get('normalized',[])}
               for p in r['query']['pages'].values():
-                  ims=[i['title'] for i in p.get('images',[])]
-                  print('==',t,len(ims))
-                  for i in ims:
-                      if any(s in i for s in ('BETB-EN','CORI-EN','RA05-EN','MAMO-EN','BLGG-EN')): print('  ',i)
-          r=q({'action':'query','titles':'Card Gallery:Red-Eyes Black Dragon Exceed','prop':'revisions','rvprop':'content','rvslots':'main'})
-          print(json.dumps(r)[:3000])
+                  t=p['title']; 
+                  if 'missing' in p: print('MISSING',t); continue
+                  txt=p['revisions'][0]['slots']['main']['*']
+                  n=t.split(':',1)[1]
+                  codes=N.get(n) or N.get(norm.get(t,'').split(':',1)[-1]) or []
+                  pre={c.split('-')[0] for c in codes}
+                  lines=[l for l in txt.split('\n') if re.match(r'\s*('+'|'.join(pre)+r')-EN',l)] if pre else []
+                  print('==',n,codes); [print('   ',l.strip()) for l in lines]
           PY
