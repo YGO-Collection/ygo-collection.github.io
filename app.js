@@ -953,14 +953,14 @@ let UI={};try{UI=JSON.parse(localStorage.getItem('ygo-ui')||'{}')}catch(e){}
 const DEF_OFF=new Set(['kp','jump']);
 function SHOW(k){if(k==='jump')return localStorage.getItem('ygo-jump')==='1';return DEF_OFF.has(k)?!!(UI.on||{})[k]:!(UI.hide||{})[k]}
 function setShow(k,v){if(k==='jump'){localStorage.setItem('ygo-jump',v?'1':'0');return}if(DEF_OFF.has(k)){UI.on={...(UI.on||{}),[k]:v}}else{const h={...(UI.hide||{})};if(v)delete h[k];else h[k]=true;UI.hide=h}saveUI()}
-const OPTS=[['Kopfbereich',[['chart','Wertverlauf-Diagramm'],['est','Geschätzter Verlauf vor dem ersten gespeicherten Tag'],['delta','Veränderung seit dem Vortag']]],
+const OPTS=[['Kopfbereich',[['total','Gesamtwert der Sammlung'],['chart','Wertverlauf-Diagramm'],['est','Geschätzter Verlauf vor dem ersten gespeicherten Tag'],['delta','Veränderung seit dem Vortag']]],
   ['Listen',[['locnames','Kartennamen und Kartentexte in der App-Sprache (sonst Englisch)'],['thumbs','Kartenbilder (mit Artwork-Auswahl)'],['tip','Großansicht mit Kartentext beim Überfahren mit der Maus'],['again','Feld „+1 weitere Kopie“ nach dem Hinzufügen'],['just','Zuletzt hinzugefügte Karte hervorheben'],['jump','Nach dem Hinzufügen zur neuen Karte springen'],['kp','Spalte Kaufpreis'],['bg','Deck-Hintergrund aus Artworks'],['pres','Anzeigen, wer gerade in derselben Liste ist']]],
   ['Decks',[['ban','Banlist-Markierung / Genesys-Punkte'],['dcheck','Turnier-Check in Decks (pro Deck schaltbar)']]],
   ['Übersicht',[['ov-alarm','Hinweis bei starken Preisänderungen'],['ov-invest','Kaufpreis und Gewinn'],['ov-kinds','Wert nach Tag'],['ov-lists','Wertvollste Listen'],['ov-top','Wertvollste Karten'],['ov-moves','Größte Preisbewegungen']]],
   ['Menü',[['nav-suche','Reiter „Kartensuche“'],['nav-aus','Reiter „Auswertungen“'],['nav-hilfe','Reiter „Hilfe“']]]];
 const ALRM=()=>({p:15,min:1,ref:1,...(UI.alarm||{})});  // ref: 0 = Ø gestern, 1 = Ø 7 Tage, 2 = Ø 30 Tage
 const TRD=()=>({keep:3,min:0.5,...(UI.trade||{})});
-function applyUI(){setTimeout(fitBig,50);$('#fig')?.classList.toggle('hide',!SHOW('chart'));for(const [k,h] of [['nav-suche','#suche'],['nav-aus','#auswertung'],['nav-hilfe','#hilfe']])document.querySelector(`#nav a[href="${h}"]`)?.classList.toggle('hide',!SHOW(k));document.fonts?.ready.then(()=>fitBig());const r=document.documentElement;r.dataset.skin=UI.skin||'violett';if(UI.mode)r.dataset.theme=UI.mode;else delete r.dataset.theme;applyCustom();
+function applyUI(){setTimeout(fitBig,50);$('#fig')?.classList.toggle('hide',!SHOW('chart'));for(const [k,h] of [['nav-suche','#suche'],['nav-aus','#auswertung'],['nav-hilfe','#hilfe']])document.querySelector(`#nav a[href="${h}"]`)?.classList.toggle('hide',!SHOW(k));document.fonts?.ready.then(()=>fitBig());const r=document.documentElement;r.classList.toggle('notot',!SHOW('total'));r.dataset.skin=UI.skin||'violett';if(UI.mode)r.dataset.theme=UI.mode;else delete r.dataset.theme;applyCustom();
   for(const k in KINDS)r.style.setProperty('--k-'+k,(UI.kc||{})[k]||kdef(k));
   document.querySelector('meta[name=theme-color]')?.setAttribute('content',getComputedStyle(r).getPropertyValue('--band').trim()||'#241a30')}
 function saveUI(){localStorage.setItem('ygo-ui',JSON.stringify(UI));applyUI();if(typeof drawChart==='function')drawChart()}
@@ -1262,7 +1262,7 @@ const TIPS={oc:'Sucht nicht nur in Listennamen, sondern auch in den Karten darin
   lend:'Die Karte wird nur verliehen: Sie merkt sich, woher sie kommt, und lässt sich mit einem Klick zurückgeben',bad:'Nicht erkannte Zeilen werden als eigene Einträge ohne Kartenzuordnung übernommen',
   sany:'Eine Karte zählt als vorhanden, egal aus welchem Set deine Version stammt',adj:'Preise im Export mit deinen Abschlägen für Zustand und Sprache berechnen',own:'Selbst eingetragene Preise werden nicht mit dem Prozentsatz verrechnet',
   's:chart':'Zeigt oben die Kurve des Sammlungswerts über die Zeit','s:est':'Zeichnet vor dem ersten gespeicherten Tag eine geschätzte Linie aus Cardmarket-Durchschnitten',
-  's:delta':'Zeigt oben, wie sich der Wert seit gestern verändert hat','s:locnames':'Kartennamen und Kartentexte in der App-Sprache, sonst Englisch',
+  's:total':'Blendet die große Gesamtsumme oben aus; Kartenzahl, Stand und Diagramm werden dafür größer angezeigt','s:delta':'Zeigt oben, wie sich der Wert seit gestern verändert hat','s:locnames':'Kartennamen und Kartentexte in der App-Sprache, sonst Englisch',
   's:thumbs':'Kleine Kartenbilder in den Listen; ein Klick darauf öffnet die Artwork-Auswahl','s:tip':'Großes Kartenbild mit Kartentext, wenn die Maus über einem Kartennamen ist',
   's:again':'Nach dem Hinzufügen erscheint kurz ein Knopf für eine weitere Kopie','s:just':'Die zuletzt hinzugefügte Karte wird farbig markiert',
   's:jump':'Nach dem Hinzufügen automatisch zur neuen Karte scrollen','s:kp':'Zusätzliche Spalte, in der du eintragen kannst, was du pro Karte bezahlt hast',
