@@ -274,3 +274,14 @@ input[type=checkbox]:disabled{opacity:.5;cursor:not-allowed}
 .setm .rhave .rb{box-shadow:0 0 0 1.5px var(--acc)}
 .setp summary small{font-size:12px}
 input[type=number]:disabled,input[type=text]:disabled,input:not([type]):disabled{opacity:.55;cursor:not-allowed}
+.seg{display:inline-flex;gap:0;flex:0 0 auto}.seg button{min-height:40px;border-radius:0}.seg button:first-child{border-radius:10px 0 0 10px}.seg button:last-child{border-radius:0 10px 10px 0}
+.dgrid{display:grid;grid-template-columns:52px 1fr;gap:12px;align-items:start}
+.gstat{display:flex;flex-direction:column;gap:8px;position:sticky;top:10px}.gstat span{display:flex;align-items:center;justify-content:center;height:46px;border-radius:8px;font:700 22px/1 var(--hf,inherit);color:#fff;border:2px solid rgba(0,0,0,.35)}
+.gstat .st0{background:#6b6f78}.gstat .st1{background:#9a6a1c}.gstat .st2{background:#1f8a5b}.gstat .st3{background:#a3449a}
+.gsec{border-radius:12px;padding:10px 12px 12px;margin-bottom:12px;background:rgba(124,77,196,.14);border:1px solid rgba(124,77,196,.35)}
+.gsec.ged{background:rgba(230,126,34,.13);border-color:rgba(230,126,34,.4)}.gsec.gsd{background:rgba(23,162,184,.13);border-color:rgba(23,162,184,.4)}.gsec.gx2{background:var(--hover);border-color:transparent}
+.gsec h3{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:17px}.gsec h3 b{color:var(--mut);font-weight:600}.gsec h3 .eur{font-weight:700}
+.gcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(70px,1fr));gap:5px}
+.gc{position:relative;aspect-ratio:59/86;border-radius:4px;overflow:hidden;background:#222;box-shadow:0 1px 3px rgba(0,0,0,.35)}.gc img{width:100%;height:100%;object-fit:cover;display:block}
+.gc.miss{opacity:.35;filter:grayscale(1)}.gc .ban{position:absolute;top:3px;left:3px;margin:0}.gc .gx{display:flex;align-items:center;justify-content:center;height:100%;padding:4px;font-size:11px;color:#ddd;text-align:center}
+@media(max-width:600px){.dgrid{grid-template-columns:1fr}.gstat{flex-direction:row;position:static}.gstat span{flex:1;height:38px;font-size:18px}.gcards{grid-template-columns:repeat(auto-fill,minmax(52px,1fr))}}
