@@ -241,7 +241,9 @@ function verSel(e){const rs=prints(e.id);if(!rs.length)return '<span class="mut"
   const cur=o.find(x=>x.i!==''&&rs[+x.i][0]===e.s&&rs[+x.i][1]===e.ra)||o[0];
   return `<div class="ac vac"><input class="ver" data-vs value="${esc(cur.t)}" title="${esc(cur.t)}" placeholder="Setname, Set-Kürzel oder Rarität…" autocomplete="off" aria-label="Version"><ul class="hide"></ul></div>`}
 const BANN=['Verboten','Limitiert (1)','Semi-limitiert (2)'];
-const banB=c=>c&&c.b!=null&&SHOW('ban')?`<span class="ban b${c.b}" title="TCG-Banlist: ${BANN[c.b]}">${['✕','1','2'][c.b]}</span>`:'';
+const banB=c=>{if(!c||!SHOW('ban'))return '';const f=viewFmt(),F=FMTS[f]||FMTS.tcg;
+  if(F.g){const pt=gPts(c.id,f),bad=noGen(c);return bad?`<span class="ban b0" title="${F.n}: Link- und Pendelmonster nicht erlaubt">✕</span>`:pt?`<span class="ban gp" title="${F.n}: ${pt} Punkte">${pt}</span>`:''}
+  const b=banOf(c,f);return b!=null&&b<3?`<span class="ban b${b}" title="${F.n}-Banlist: ${BANN[b]}">${['✕','1','2'][b]}</span>`:''};
 function cellName(e){const c=e.id&&card(e.id);return `<span class="cn"${e.id?` data-cid="${+e.id}" data-art="${esc(String(artId(e)))}"`:''}><i class="fr fr-${esc(c?.f||'c')}"></i><span>${banB(c)}<span translate="no">${esc(cname(e))}</span>${c&&cname(e)!==c.en?`<small translate="no">${esc(c.en)}</small>`:''}${e.s?`<small class="pl">${rarBadge(e.ra)}${esc(e.s)}${e.ra&&!rarInfo(e.ra)?' · '+esc(e.ra):''}</small>`:''}${e.r?`<small>${esc(e.r)}</small>`:''}${e.pr?`<small>Produkt · ${esc(PROD.get(+e.pr)?.[2]||'')}</small>`:e.z?'<small>Zubehör, Preis manuell</small>':!e.id?'<small>Eigener Eintrag, Preis manuell</small>':''}</span></span>`}
 
 let oF={q:'',k:'',s:'name',f:'',c:false,g:true};
@@ -435,18 +437,42 @@ function vOrt(v,id){
   drawLoc(true);
 }
 /* Deck-Check nach TCG-Regeln: Main 40–60, Extra und Side je höchstens 15, Kopien laut Banlist (fehlende Karten der Soll-Liste zählen mit) */
-let TCHK={};
+let TCHK={},FMT=null;
+fetch('data/formats.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).then(j=>{if(j){FMT=j;for(const k in FMT.f){const x=FMT.f[k];x.s=new Set(x.in||x.out);x.inc=!!x.in}rerender()}}).catch(()=>{});
+const FMTS={tcg:{n:'TCG',d:'Advanced-Format mit aktueller TCG-Banlist'},ocg:{n:'OCG',d:'Asiatische Banlist und OCG-Kartenpool'},goat:{n:'GOAT',d:'Format von 2005 mit eigener Banlist'},edison:{n:'Edison',d:'Format von 2010, nur Kartenpool (keine Banlist-Daten)'},genesys:{n:'Genesys',d:'Punktesystem, keine Link- und Pendelmonster',g:'gp'},'genesys-ocg':{n:'Genesys (OCG)',d:'Genesys mit OCG-Punkteliste',g:'gpo'}};
 const TRE=/turnier|tournament|competitive|kompetitiv|wettkampf|meta|torneo|tournoi|comp[eé]t/i;
-/* Turnier-Check pro Deck: eigene Wahl, sonst an, wenn der Tag nach Turnier/Competitive klingt */
-const tcOn=id=>{if(id in TCHK)return !!TCHK[id];const l=LOCS.get(id);return !!l&&(TRE.test(KINDS[l.kind]||'')||TRE.test(l.kind||''))};
-async function setTc(id,v){const next={...TCHK,[id]:v};TCHK=next;const {error}=await sb.from('settings').upsert({key:'tcheck',value:next,upd:Date.now()});if(error)toast('Speichern fehlgeschlagen: '+error.message)}
-function deckCheckBox(id){const on=tcOn(id);return `<label class="tgl" style="margin:0 0 10px"><input type="checkbox" id="tcon"${on?' checked':''}${canWrite?'':' disabled'}> Turnier-Check (TCG-Regeln und Banlist)</label>${on?deckCheck(id):''}`}
-function deckCheck(id){const cs=locCards(id).filter(e=>e.id);if(!cs.length)return '';const c=deckCnt(id),P=[],cnt=new Map();
-  for(const e of cs){const m=+(ALT[e.id]||e.id);cnt.set(m,(cnt.get(m)||0)+(+e.q||0))}
+const defFmt=()=>FMTS[TCHK._d]?TCHK._d:'tcg';
+/* Format pro Deck: eigene Wahl ('off' oder Format), sonst Standardformat, wenn der Tag nach Turnier/Competitive klingt */
+const tcOn=id=>{const v=TCHK[id];if(v===false||v==='off')return null;if(v===true)return defFmt();if(FMTS[v])return v;const l=LOCS.get(id);return l&&(TRE.test(KINDS[l.kind]||'')||TRE.test(l.kind||''))?defFmt():null};
+const viewFmt=()=>(curLoc&&LOCS.has(curLoc)&&tcOn(curLoc))||defFmt();
+const mainId=id=>+(ALT[id]||id);
+const banOf=(c,f)=>{if(!c)return null;const m=mainId(c.id);if(FMT&&FMT.b[f]){const b=FMT.b[f][m];return b??null}return f==='tcg'?c.b??null:null};
+const gPts=(id,f)=>FMT?.[FMTS[f]?.g]?.[mainId(id)]||0;
+const noGen=c=>c&&(c.f==='l'||/p$/.test(c.f||''));
+const legal=(id,f)=>{const x=FMT?.f?.[f.startsWith('genesys')?(f==='genesys'?'tcg':'ocg'):f];if(!x)return true;const h=x.s.has(mainId(id));return x.inc?h:!h};
+const capOf=id=>+(TCHK['c:'+id]??TCHK._cap??100);
+async function setTc(patch){const next={...TCHK,...patch};TCHK=next;const {error}=await sb.from('settings').upsert({key:'tcheck',value:next,upd:Date.now()});if(error)toast('Speichern fehlgeschlagen: '+error.message)}
+function deckCheckBox(id){const f=tcOn(id),dis=canWrite?'':' disabled';
+  return `<div class="row" style="gap:10px;align-items:center;margin:0 0 10px;flex-wrap:wrap"><label class="tgl" style="margin:0"><input type="checkbox" id="tcon"${f?' checked':''}${dis}> Turnier-Check</label>
+  ${f?`<select id="tcf" style="width:auto"${dis}>${Object.entries(FMTS).map(([k,x])=>`<option value="${k}"${k===f?' selected':''}>${x.n}</option>`).join('')}</select>${FMTS[f].g?`<label class="row" style="gap:6px;align-items:center;margin:0">Punktelimit <input id="tcc" type="number" min="0" step="1" value="${capOf(id)}" style="width:80px"${dis}></label>`:''}<span class="mut" style="font-size:13px">${FMTS[f].d}</span>`:''}</div>${f?deckCheck(id,f):''}`}
+function wireDeckCheck(id){const dc=$('#dchk');if(!dc)return;dc.innerHTML=isDeck(id)&&SHOW('dcheck')?deckCheckBox(id):'';const re=()=>{wireDeckCheck(id);rerender()};
+  const t=$('#tcon');if(t)t.onchange=async()=>{await setTc({[id]:t.checked?defFmt():'off'});re()};
+  const sf=$('#tcf');if(sf)sf.onchange=async()=>{await setTc({[id]:sf.value});re()};
+  const cc=$('#tcc');if(cc)cc.onchange=async()=>{await setTc({['c:'+id]:Math.max(0,+cc.value||0)});re()}}
+function deckCheck(id,f){f=f||defFmt();const F=FMTS[f];const cs=locCards(id).filter(e=>e.id);if(!cs.length)return '';const c=deckCnt(id),P=[],cnt=new Map();
+  for(const e of cs){const m=mainId(e.id);cnt.set(m,(cnt.get(m)||0)+(+e.q||0))}
   if(c.MD<40)P.push(`Main Deck hat nur ${c.MD} Karten (mindestens 40)`);if(c.MD>60)P.push(`Main Deck hat ${c.MD} Karten (höchstens 60)`);
   if(c.ED>15)P.push(`Extra Deck hat ${c.ED} Karten (höchstens 15)`);if(c.SD>15)P.push(`Side Deck hat ${c.SD} Karten (höchstens 15)`);
-  for(const [m,n] of cnt){const k=card(m),lim=k?.b!=null?k.b:3;if(n>lim)P.push(`${esc(k?.en||'#'+m)}: ${n}× im Deck, erlaubt ${lim===0?'keine (verboten)':lim+'×'}`)}
-  return P.length?`<div class="dchk bad"><b>Nicht turnierfähig</b><ul>${P.map(p=>`<li>${p}</li>`).join('')}</ul></div>`:`<div class="dchk ok">✓ Turnierfähig nach TCG-Regeln und aktueller Banlist</div>`}
+  let pts=0;const pl=[];
+  for(const [m,n] of cnt){const k=card(m),nm=esc(k?.en||'#'+m);
+    if(F.g&&noGen(k)){P.push(`${nm}: Link- und Pendelmonster sind in ${F.n} nicht erlaubt`);continue}
+    if(FMT&&!legal(m,f)){P.push(`${nm}: in ${F.n} nicht erlaubt`);continue}
+    const b=F.g?null:banOf(k,f),lim=b!=null?b:3;if(n>lim)P.push(`${nm}: ${n}× im Deck, erlaubt ${lim===0?'keine (verboten)':lim+'×'}`);
+    if(F.g){const p=gPts(m,f);if(p){pts+=p*n;pl.push([nm,n,p])}}}
+  let G='';if(F.g){const cap=capOf(id);if(pts>cap)P.push(`${pts} Punkte, erlaubt sind ${cap}`);
+    G=`<div class="gpts"><b>${pts} / ${cap} Punkte</b>${pl.length?`<span class="mut"> · ${pl.sort((a,b)=>b[1]*b[2]-a[1]*a[2]).map(([n,q,p])=>`${n} ${q}× ${p}`).join(' · ')}</span>`:''}</div>`}
+  if(!FMT&&f!=='tcg')P.push('Formatdaten werden noch geladen');
+  return (P.length?`<div class="dchk bad"><b>Nicht turnierfähig (${F.n})</b><ul>${P.map(p=>`<li>${p}</li>`).join('')}</ul></div>`:`<div class="dchk ok">✓ Turnierfähig in ${F.n}${F.g?'':' nach aktueller Banlist'}</div>`)+G}
 function grouped(order){const out=[];let sec='';
   for(const [sk,sn,g,gn] of GRPS){const rows=order.filter(([e])=>grpOf(e)===g);if(!rows.length)continue;
     if(sec!==sk){sec=sk;const all=order.filter(([e])=>GRPS.find(x=>x[2]===grpOf(e))[0]===sk);out.push({h:`<tr class="gsec"><td colspan="${SHOW('kp')?7:6}">${sn} <span class="mut">(${all.reduce((a,[e])=>a+(+e.q||0),0)})</span></td></tr>`})}
@@ -459,7 +485,7 @@ function drawLoc(force){
   const cs=locCards(id);
   const nmi=cs.reduce((a,e)=>a+(e.mi?+e.q||0:0),0);
   $('#lsum').innerHTML=`<b>${locCount(id)}</b> Karten · Wert <b class="eur">${esc(eur(locVal(id)))}</b>${nmi?` · <span class="dn">${nmi} fehlen noch</span>`:''}`;
-  const dc=$('#dchk');if(dc){dc.innerHTML=isDeck(id)&&SHOW('dcheck')?deckCheckBox(id):'';const t=$('#tcon');if(t)t.onchange=async()=>{await setTc(id,t.checked);dc.innerHTML=deckCheckBox(id);const t2=$('#tcon');if(t2)t2.onchange=t.onchange}}
+  wireDeckCheck(id);
   const q=norm(lF.q),FR='nerfsxlSTtkc',lhit=(e,q)=>{const c=e.id&&card(e.id),w=norm([cname(e),(c?.de||'')+' '+(c?.lo||''),e.s||'',e.ra||'',rarAb(e.ra),e.r||'',e.n||''].join(' '));return w.includes(q)||q.split(' ').every(t=>w.includes(t))};
   const LS={qn:(a,b)=>(+b[0].q||0)-(+a[0].q||0)||cname(a[0]).localeCompare(cname(b[0]),'de'),val:(a,b)=>unit(b[0])*b[0].q-unit(a[0])*a[0].q,unit:(a,b)=>unit(b[0])-unit(a[0]),name:(a,b)=>cname(a[0]).localeCompare(cname(b[0]),'de'),q:(a,b)=>b[0].q-a[0].q||cname(a[0]).localeCompare(cname(b[0]),'de'),
     set:(a,b)=>(a[0].s||'~').localeCompare(b[0].s||'~')||cname(a[0]).localeCompare(cname(b[0]),'de'),frame:(a,b)=>FR.indexOf((card(a[0].id)?.f||'?')[0])-FR.indexOf((card(b[0].id)?.f||'?')[0])||cname(a[0]).localeCompare(cname(b[0]),'de')};
@@ -756,6 +782,7 @@ function vSettings(v){const A=ALRM(),T=TRD(),X=JSON.parse(localStorage.getItem('
   ${OPTS.map(([g,L])=>`<section class="card"><h3>Anzeige: ${g}</h3>${L.map(([k,n])=>`<label class="tgl"><input type="checkbox" data-show="${k}"${SHOW(k)?' checked':''}><span>${n}</span></label>`).join('')}</section>`).join('')}
   <section class="card"><h3>Preisalarm</h3><label>Hinweis ab einer Änderung von (%)<input type="number" id="s-ap" min="1" max="500" value="${A.p}"></label><label>Nur Karten ab einem Stückwert von (€)<input type="number" id="s-am" min="0" step="0.5" value="${A.min}"></label><label>Verglichen mit<select id="s-ar">${REFN.map((n,i)=>`<option value="${i}"${A.ref===i?' selected':''}>${n.replace('dem ','')}</option>`).join('')}</select></label></section>
   <section class="card"><h3>Tausch &amp; Verkauf</h3><label>Pro Karte behalten (Decks zählen mit)<input type="number" id="s-tk" min="0" max="99" value="${T.keep}"></label><label>Erst ab Stückwert (€)<input type="number" id="s-tm" min="0" step="0.5" value="${T.min}"></label></section>
+  <section class="card"><h3>Formate &amp; Banlisten</h3><label>Standardformat für den Turnier-Check<select id="s-fd"${canWrite?'':' disabled'}>${Object.entries(FMTS).map(([k,x])=>`<option value="${k}"${k===defFmt()?' selected':''}>${x.n} – ${x.d}</option>`).join('')}</select></label><label>Genesys-Punktelimit (Standard)<input type="number" id="s-fc" min="0" step="1" value="${TCHK._cap??100}"${canWrite?'':' disabled'}></label><p class="mut" style="margin:0;font-size:14px">Gilt für Decks mit Turnier-/Competitive-Tag und alle Decks, in denen du den Turnier-Check einschaltest. Im Deck kannst du das Format jederzeit ändern. Banlisten und Genesys-Punkte werden jeden Morgen automatisch aktualisiert.</p></section>
   <section class="card"><h3>Export</h3><label>Standard-Anteil vom Marktpreis bei PDF/Excel (%)<input type="number" id="s-xp" min="1" max="200" value="${X.pct||70}"></label></section>
   <section class="card"><h3>Daten</h3><p class="mut" style="margin-top:0;font-size:14px">Sichert alle Listen, Tags und Einstellungen in einer Datei. Lade ab und zu ein Backup herunter.</p><div class="row"><button type="button" id="s-bk">Backup herunterladen</button>${ROLE==='owner'?'<label class="btn" style="cursor:pointer">Backup wiederherstellen<input type="file" id="s-rs" accept=".json,application/json" style="display:none"></label>':''}<a class="btn ghost" href="#auswertung" id="s-log">Änderungsprotokoll</a></div></section>
   </div>`;
@@ -764,6 +791,7 @@ function vSettings(v){const A=ALRM(),T=TRD(),X=JSON.parse(localStorage.getItem('
   for(const c of v.querySelectorAll('[data-show]'))c.onchange=()=>{setShow(c.dataset.show,c.checked);updHeader()};
   const num=(id,f)=>{$(id).onchange=e=>{const n=parseFloat(String(e.target.value).replace(',','.'));if(!isNaN(n)){f(n);saveUI()}}};
   num('#s-ap',n=>UI.alarm={...ALRM(),p:Math.max(1,n)});num('#s-am',n=>UI.alarm={...ALRM(),min:Math.max(0,n)});$('#s-ar').onchange=e=>{UI.alarm={...ALRM(),ref:+e.target.value};saveUI()};
+  $('#s-fd').onchange=e=>setTc({_d:e.target.value});$('#s-fc').onchange=e=>setTc({_cap:Math.max(0,Math.round(+e.target.value||0))});
   num('#s-tk',n=>UI.trade={...TRD(),keep:Math.max(0,Math.round(n))});num('#s-tm',n=>UI.trade={...TRD(),min:Math.max(0,n)});
   $('#s-xp').onchange=e=>{const n=Math.max(1,Math.min(200,Math.round(+e.target.value||70)));localStorage.setItem('ygo-xopt',JSON.stringify({...JSON.parse(localStorage.getItem('ygo-xopt')||'{}'),pct:n}))}}
 function vHilfe(v){

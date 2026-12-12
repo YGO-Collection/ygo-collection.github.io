@@ -261,3 +261,5 @@ input[type=checkbox]:checked::after{content:"On";right:auto;left:8px;color:var(-
 input[type=checkbox]:focus-visible{outline:2px solid var(--acc,#3a7);outline-offset:2px}
 input[type=checkbox]:disabled{opacity:.5;cursor:not-allowed}
 .tgl{align-items:center}.tgl input[type=checkbox]{margin-top:0}
+.ban.gp{background:#2a6fdb;color:#fff;min-width:auto;padding:0 5px;width:auto;border-radius:8px}
+.gpts{margin:-4px 0 14px;font-size:14px}

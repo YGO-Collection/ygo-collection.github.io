@@ -183,6 +183,34 @@ for lg, data in LOC.items():
     json.dump({'v': stand, 't': {c['id']: c.get('desc', '') for c in data if c.get('desc')}}, open(os.path.join(OUT, f'texts-{lg}.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
     if lg != 'de': json.dump({'v': stand, 'n': {c['id']: c['name'] for c in data}}, open(os.path.join(OUT, f'names-{lg}.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
 json.dump({'v': stand, 'sets': setnames, 'p': out}, open(os.path.join(OUT, 'prints.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
+# ---- formats.json: Banlisten (TCG/OCG/GOAT), Format-Legalitaet (misc formats) und Genesys-Punkte, taeglich aktuell
+def fmt_data():
+    B = {'Forbidden': 0, 'Limited': 1, 'Semi-Limited': 2}
+    out = {'v': stand, 'b': {'tcg': {}, 'ocg': {}, 'goat': {}}, 'gp': {}, 'gpo': {}, 'f': {}}
+    for c in en:
+        for k in ('tcg', 'ocg', 'goat'):
+            b = B.get((c.get('banlist_info') or {}).get('ban_' + k))
+            if b is not None: out['b'][k][c['id']] = b
+    try: g = get(YGO + '?format=genesys&misc=yes')['data']
+    except SystemExit: print('Genesys-Daten fehlen', file=sys.stderr); return out
+    time.sleep(1)
+    try: go = get(YGO + '?format=genesys%20ocg&misc=yes')['data']
+    except SystemExit: go = []
+    for c in g:
+        pt = (c.get('misc_info') or [{}])[0].get('genesys_points')
+        if pt: out['gp'][c['id']] = pt
+    for c in go:
+        pt = (c.get('misc_info') or [{}])[0].get('genesys_ocg_points')
+        if pt: out['gpo'][c['id']] = pt
+    ids = [c['id'] for c in g if 'token' not in (c.get('frameType') or '') and 'skill' not in (c.get('frameType') or '')]
+    fm = {c['id']: set((c.get('misc_info') or [{}])[0].get('formats') or []) for c in g}
+    for key, name in (('tcg', 'TCG'), ('ocg', 'OCG'), ('goat', 'GOAT'), ('edison', 'Edison')):
+        inn = [i for i in ids if name in fm.get(i, ())]
+        out['f'][key] = {'in': inn} if len(inn) * 2 < len(ids) else {'out': [i for i in ids if name not in fm.get(i, ())]}
+    return out
+FMT = fmt_data()
+json.dump(FMT, open(os.path.join(OUT, 'formats.json'), 'w'), separators=(',', ':'))
+print('Formate:', {k: len(v) for k, v in FMT['b'].items()}, 'Genesys-Punkte:', len(FMT['gp']), '/', len(FMT['gpo']), {k: list(v)[0] + ':' + str(len(list(v.values())[0])) for k, v in FMT['f'].items()})
 # ---- products.json: versiegelte Produkte [idProduct, Name, Kategorie, Preistrend]
 CAT = {'Yugioh Booster':'Booster','Yugioh Display':'Display','Yugioh Structure Deck':'Structure Deck','Yugioh Special Edition':'Special Edition','Yugioh Promo Products':'Promo','Yugioh Starter Deck':'Starter Deck','Yugioh Collector Tins':'Tin','Yugioh Lot':'Lot','Yugioh Event Tickets':'Event-Ticket'}
 # Set zum Produkt (ueber die Cardmarket-Expansion); bei Booster/Display/Lot ist der Inhalt zufaellig
