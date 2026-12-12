@@ -265,3 +265,11 @@ input[type=checkbox]:disabled{opacity:.5;cursor:not-allowed}
 .gpts{margin:-4px 0 14px;font-size:14px}
 @keyframes hlp{0%,100%{box-shadow:0 0 0 0 transparent;background:transparent}20%,60%{box-shadow:0 0 0 3px var(--acc),0 0 18px 4px color-mix(in srgb,var(--acc) 55%,transparent);background:color-mix(in srgb,var(--acc) 14%,transparent)}40%,80%{box-shadow:0 0 0 2px color-mix(in srgb,var(--acc) 50%,transparent);background:transparent}}
 .hlp{animation:hlp 1.4s ease-in-out 3;border-radius:10px}
+.setm li{break-inside:avoid;margin:2px 0}
+.setm li.nohave>span:not(.rbs){opacity:.45}
+.setm li.have span[data-cid]{color:var(--acc);font-weight:600}
+.setm .rbs{white-space:nowrap}
+.setm .rbs .rb{margin-left:3px;transform:scale(.9)}
+.setm .rno .rb{filter:grayscale(1);opacity:.4}
+.setm .rhave .rb{box-shadow:0 0 0 1.5px var(--acc)}
+.setp summary small{font-size:12px}

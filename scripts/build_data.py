@@ -182,7 +182,7 @@ for lg, data in LOC.items():
     if not data: continue
     json.dump({'v': stand, 't': {c['id']: c.get('desc', '') for c in data if c.get('desc')}}, open(os.path.join(OUT, f'texts-{lg}.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
     if lg != 'de': json.dump({'v': stand, 'n': {c['id']: c['name'] for c in data}}, open(os.path.join(OUT, f'names-{lg}.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
-json.dump({'v': stand, 'sets': setnames, 'p': out}, open(os.path.join(OUT, 'prints.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
+json.dump({'v': stand, 'sets': setnames, 'sd': [sdate.get(n, '') or '' for n in setnames], 'p': out}, open(os.path.join(OUT, 'prints.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
 # ---- formats.json: Banlisten (TCG/OCG/GOAT), Format-Legalitaet (misc formats) und Genesys-Punkte, taeglich aktuell
 def fmt_data():
     B = {'Forbidden': 0, 'Limited': 1, 'Semi-Limited': 2}

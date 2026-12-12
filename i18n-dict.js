@@ -516,5 +516,21 @@ Reiter „Kartensuche“ im Menü anzeigen|Show the “Card search” tab in the
 Reiter „Auswertungen“ im Menü anzeigen|Show the “Reports” tab in the menu|Afficher l'onglet « Analyses » dans le menu|Mostra la scheda «Analisi» nel menu|Mostrar la pestaña «Informes» en el menú|Mostrar o separador «Relatórios» no menu|メニューに「分析」タブを表示|메뉴에 '분석' 탭 표시
 Reiter „Hilfe“ im Menü anzeigen|Show the “Help” tab in the menu|Afficher l'onglet « Aide » dans le menu|Mostra la scheda «Aiuto» nel menu|Mostrar la pestaña «Ayuda» en el menú|Mostrar o separador «Ajuda» no menu|メニューに「ヘルプ」タブを表示|메뉴에 '도움말' 탭 표시
 Banlist-Markierung / Genesys-Punkte|Banlist badge / Genesys points|Marqueur banlist / points Genesys|Indicatore banlist / punti Genesys|Marca de banlist / puntos Genesys|Marcador de banlist / pontos Genesys|禁止制限マーク／Genesysポイント|금지·제한 표시 / Genesys 포인트
+Erscheinungsdatum aufsteigend|Release date ascending|Date de sortie croissante|Data di uscita crescente|Fecha de lanzamiento ascendente|Data de lançamento crescente|発売日（古い順）|출시일 오름차순
+Erscheinungsdatum absteigend|Release date descending|Date de sortie décroissante|Data di uscita decrescente|Fecha de lanzamiento descendente|Data de lançamento decrescente|発売日（新しい順）|출시일 내림차순
+Fortschritt absteigend|Progress descending|Progression décroissante|Avanzamento decrescente|Progreso descendente|Progresso decrescente|進捗（高い順）|진행도 내림차순
+Fortschritt aufsteigend|Progress ascending|Progression croissante|Avanzamento crescente|Progreso ascendente|Progresso crescente|進捗（低い順）|진행도 오름차순
+Alle Sets|All sets|Tous les sets|Tutti i set|Todos los sets|Todos os sets|すべてのセット|모든 세트
+Angefangen|Started|Commencés|Iniziati|Empezados|Começados|収集中|시작함
+Angefangen, nicht komplett|Started, not complete|Commencés, incomplets|Iniziati, non completi|Empezados, incompletos|Começados, incompletos|収集中（未完成）|시작함, 미완성
+Komplett|Complete|Complets|Completi|Completos|Completos|コンプリート|완성
+Noch keine Karte|No card yet|Aucune carte|Nessuna carta|Ninguna carta aún|Nenhuma carta ainda|まだ0枚|아직 카드 없음
+Mit mehreren Raritäten pro Karte|With several rarities per card|Avec plusieurs raretés par carte|Con più rarità per carta|Con varias rarezas por carta|Com várias raridades por carta|1枚に複数レアリティあり|카드당 여러 레어도
+Raritäten-Symbole: farbig = vorhanden, grau = fehlt. # von # Sets.|Rarity symbols: coloured = owned, grey = missing. # of # sets.|Symboles de rareté : en couleur = possédé, gris = manquant. # sets sur #.|Simboli di rarità: colorati = posseduti, grigi = mancanti. # di # set.|Símbolos de rareza: en color = tienes, gris = falta. # de # sets.|Símbolos de raridade: a cores = possui, cinzento = falta. # de # sets.|レアリティ記号：色付き＝所持、グレー＝未所持。#／#セット。|레어도 기호: 컬러 = 보유, 회색 = 없음. #/# 세트.
+Raritäten #/#|Rarities #/#|Raretés #/#|Rarità #/#|Rarezas #/#|Raridades #/#|レアリティ #/#|레어도 #/#
+✓ Komplett|✓ Complete|✓ Complet|✓ Completo|✓ Completo|✓ Completo|✓ コンプリート|✓ 완성
+Weitere # Sets anzeigen|Show # more sets|Afficher # sets de plus|Mostra altri # set|Mostrar # sets más|Mostrar mais # sets|さらに#セット表示|세트 #개 더 보기
+Eine Karte zählt als vorhanden, wenn du sie in irgendeiner Version hast.|A card counts as owned if you have it in any version.|Une carte compte comme possédée si vous l'avez dans n'importe quelle version.|Una carta conta come posseduta se ce l'hai in qualsiasi versione.|Una carta cuenta como tenida si la tienes en cualquier versión.|Uma carta conta como possuída se a tiver em qualquer versão.|どの版でも持っていれば所持扱い。|어떤 버전이든 있으면 보유로 계산합니다.
+Eine Karte zählt als vorhanden, wenn du genau diesen Set-Code eingetragen hast.|A card counts as owned if you entered exactly this set code.|Une carte compte comme possédée si vous avez saisi exactement ce code de set.|Una carta conta come posseduta se hai inserito esattamente questo codice set.|Una carta cuenta como tenida si introdujiste exactamente este código de set.|Uma carta conta como possuída se introduziu exatamente este código de set.|このセットコードを正確に登録したカードだけが所持扱い。|이 세트 코드를 정확히 입력한 카드만 보유로 계산합니다.
 `);
 window.I18N_ADD=add;return D})();

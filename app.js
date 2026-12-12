@@ -16,7 +16,7 @@ const rid=()=>Array.from(crypto.getRandomValues(new Uint8Array(8)),b=>'abcdefghi
 const norm=s=>String(s).toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g,'').replace(/ß/g,'ss').replace(/[^a-z0-9]+/g,' ').trim();
 
 let CARDS=new Map(),ALT={},IDX=[],NAMEMAP=new Map(),cardsV='';
-let PRICES={},pricesUpd='',PRINTS={},SETS=[],printsV='';
+let PRICES={},pricesUpd='',PRINTS={},SETS=[],SDATE=[],printsV='';
 let LOCS=new Map(),HIST=[],locsReady=false,canWrite=false,SESSION=null,ROLE=null,MEMBERS=[];
 const CFG=window.YGO_CONFIG||{};
 const sb=CFG.supabaseUrl&&!CFG.supabaseUrl.includes('DEIN')?supabase.createClient(CFG.supabaseUrl,CFG.supabaseAnonKey):null;
@@ -39,7 +39,7 @@ async function loadCards(){
   if(/^(fr|it|pt)$/.test(I18N.lang))fetch(`data/names-${I18N.lang}.json`,{cache:'no-cache'}).then(r=>r.json()).then(j=>{for(const [id,n] of Object.entries(j.n||{})){const c=CARDS.get(+id);if(c&&n!==c.en){c.lo=n;NAMEMAP.set(norm(n),c)}}IDX=[...CARDS.values()].map(c=>[norm(c.en),norm((c.lo||'')+' '+(c.de||'')),c]);rerender()}).catch(()=>{});
   fetch('data/avg.json',{cache:'no-cache'}).then(r=>r.json()).then(j=>{AVG=j.a||{};drawChart()}).catch(()=>{});
   fetch('data/products.json',{cache:'no-cache'}).then(r=>r.json()).then(j=>{PROD=new Map(j.p.map(x=>[x[0],x]));PIDX=j.p.map(x=>[norm(x[1]),x]);rerender();updHeader()}).catch(()=>{});
-  try{const j=await (await fetch('data/prints.json',{cache:'no-cache'})).json();PRINTS=j.p;PCACHE.clear();CHEAP.clear();SETIDX=null;SETS=j.sets;printsV=j.v;updHeader();rerender();syncRa()}catch(e){toast('Set-Daten konnten nicht geladen werden')}
+  try{const j=await (await fetch('data/prints.json',{cache:'no-cache'})).json();PRINTS=j.p;PCACHE.clear();CHEAP.clear();SETIDX=null;SETS=j.sets;SDATE=j.sd||[];printsV=j.v;updHeader();rerender();syncRa()}catch(e){toast('Set-Daten konnten nicht geladen werden')}
 }
 function rerender(){const h=route();if(h.startsWith('ort-'))drawLoc(false);else if(!document.querySelector('#view input:focus'))render()}
 const NORAR=/^(super )?short print$/i,PCACHE=new Map();
@@ -739,14 +739,30 @@ function aTausch(el){const T=TRD(),R=tradeList(),sum=R.reduce((a,r)=>a+r.u*r.n,0
   const b=$('#tcsv');if(b)b.onclick=()=>{const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',L=['Name;Deutscher Name;Set-Code;Rarität;Sprache;Zustand;Anzahl;Preis/Stk;Liegt in'];
     for(const r of R){const c=card(r.e.id);L.push([cname(r.e),(c?.de||'')+' '+(c?.lo||''),r.e.s||'',r.e.ra||'',lgOf(r.e),r.e.c||'NM',r.n,r.u.toFixed(2).replace('.',','),LOCS.get(r.lid).name].map(q).join(';'))}
     save(new Blob(['﻿'+L.join('\r\n')],{type:'text/csv'}),'Tauschliste '+today()+'.csv')}}
-function aSets(el){const own=new Set(),ownId=new Set();for(const [lid] of LOCS)for(const e of locCards(lid)){if(!e.id||e.mi)continue;if(e.s)own.add(e.s);ownId.add(+(ALT[e.id]||e.id))}
-  const S=[];for(let si=0;si<SETS.length;si++){const L=setCards(si);if(!L.length)continue;const codes=new Map();for(const [id,r] of L)if(!codes.has(r[0]))codes.set(r[0],id);
-    let n=0;const miss=[];for(const [code,id] of codes){if(AF.any?ownId.has(+(ALT[id]||id)):own.has(code))n++;else miss.push([code,id])}if(n)S.push({si,n,t:codes.size,miss})}
-  const q=norm(AF.sq);const L=S.filter(x=>!q||norm(SETS[x.si]).includes(q)).sort((a,b)=>b.n/b.t-a.n/a.t||b.n-a.n);
-  el.innerHTML=`<div class="row" style="margin-bottom:10px"><input id="ssq" placeholder="Set suchen…" value="${esc(AF.sq)}" style="flex:1 1 200px"><label class="row" style="gap:6px;flex:0 0 auto"><input type="checkbox" id="sany" style="width:auto;min-height:auto"${AF.any?' checked':''}> jede Version der Karte zählt</label></div>
-  <p class="mut" style="margin-top:0;font-size:14px">${AF.any?'Eine Karte zählt als vorhanden, wenn du sie in irgendeiner Version hast.':'Eine Karte zählt als vorhanden, wenn du genau diesen Set-Code eingetragen hast.'} Es erscheinen nur Sets, aus denen du mindestens eine Karte hast.</p>
-  ${L.map(x=>`<details class="setp"><summary><span>${esc(SETS[x.si])}</span><span class="pbar"><i style="width:${(x.n/x.t*100).toFixed(1)}%"></i></span><span class="num">${x.n}/${x.t} · ${Math.floor(x.n/x.t*100)} %</span></summary>${x.miss.length?`<ul class="setm">${x.miss.map(([code,id])=>`<li><span class="mut">${esc(code)}</span> <span data-cid="${+id}">${esc(card(id)?.en||'#'+id)}</span></li>`).join('')}</ul>`:'<p class="up">Komplett!</p>'}</details>`).join('')||'<p class="mut">Keine Sets gefunden.</p>'}`;
-  $('#ssq').oninput=e=>{AF.sq=e.target.value;const p=e.target.selectionStart;aSets(el);const i=$('#ssq');i.focus();i.setSelectionRange(p,p)};$('#sany').onchange=e=>{AF.any=e.target.checked;aSets(el)}}
+/* Set-Fortschritt: alle Sets, frei sortier- und filterbar; je Karte alle Raritäten (vorhanden farbig, fehlend grau) */
+const slotK=c=>String(c||'').toUpperCase().replace(/-[A-Z]{0,2}(\d+[A-Z]?)$/,'-$1');
+function setOwn(){const code=new Set(),cr=new Set(),ids=new Set();for(const [lid] of LOCS)for(const e of locCards(lid)){if(!e.id||e.mi)continue;ids.add(mainId(e.id));if(e.s){const k=slotK(e.s);code.add(k);cr.add(k+'|'+(e.ra||''))}}return {code,cr,ids}}
+function setStats(si,O){const L=setCards(si);const by=new Map();for(const [id,r] of L){const k=slotK(r[0]);let x=by.get(k);if(!x)by.set(k,x={k,code:r[0],id,ras:[]});if(/-EN\d/.test(r[0])&&!/-EN\d/.test(x.code))x.code=r[0];if(!x.ras.includes(r[1])&&!/^Weitere Cardmarket/i.test(r[1]||''))x.ras.push(r[1])}
+  let n=0,rt=0,rn=0;for(const x of by.values()){x.have=AF.any?O.ids.has(mainId(x.id))||O.code.has(x.k):O.code.has(x.k);if(x.have)n++;x.hr=x.ras.map(ra=>O.cr.has(x.k+'|'+ra));rt+=x.ras.length;rn+=x.hr.filter(Boolean).length}
+  return {si,t:by.size,n,rt,rn,list:[...by.values()]}}
+const SORTS=[['date','Erscheinungsdatum aufsteigend'],['date-','Erscheinungsdatum absteigend'],['name','Name A–Z'],['name-','Name Z–A'],['pct','Fortschritt absteigend'],['pct-','Fortschritt aufsteigend'],['size','Meiste Karten'],['size-','Wenigste Karten']];
+const SFILT=[['','Alle Sets'],['started','Angefangen'],['part','Angefangen, nicht komplett'],['done','Komplett'],['none','Noch keine Karte'],['multi','Mit mehreren Raritäten pro Karte']];
+function aSets(el){const O=setOwn();AF.ss=AF.ss||'date';AF.sf=AF.sf??'';
+  const S=[];for(let si=0;si<SETS.length;si++){if(!setCards(si).length)continue;S.push(setStats(si,O))}
+  const q=norm(AF.sq||''),f=AF.sf,dt=x=>SDATE[x.si]||'9999',pc=x=>x.n/x.t;
+  let L=S.filter(x=>(!q||norm(SETS[x.si]+' '+(x.list[0]?.code||'').split('-')[0]).includes(q))&&(f===''||f==='started'&&x.n||f==='part'&&x.n&&x.n<x.t||f==='done'&&x.n===x.t||f==='none'&&!x.n||f==='multi'&&x.rt>x.t));
+  const cmp={date:(a,b)=>dt(a).localeCompare(dt(b))||SETS[a.si].localeCompare(SETS[b.si]),name:(a,b)=>SETS[a.si].localeCompare(SETS[b.si]),pct:(a,b)=>pc(b)-pc(a)||b.n-a.n,size:(a,b)=>b.t-a.t}[AF.ss.replace('-','')];
+  L.sort(cmp);if(AF.ss.endsWith('-'))L.reverse();
+  const yr=x=>SDATE[x.si]?fmtD(SDATE[x.si]):'';
+  el.innerHTML=`<div class="row" style="margin-bottom:10px;flex-wrap:wrap"><input id="ssq" placeholder="Set suchen…" value="${esc(AF.sq||'')}" style="flex:1 1 200px"><select id="ssf" style="flex:0 1 230px">${SFILT.map(([k,n])=>`<option value="${k}"${k===f?' selected':''}>${n}</option>`).join('')}</select><select id="sss" style="flex:0 1 250px">${SORTS.map(([k,n])=>`<option value="${k}"${k===AF.ss?' selected':''}>${n}</option>`).join('')}</select><label class="row" style="gap:6px;flex:0 0 auto"><input type="checkbox" id="sany"${AF.any?' checked':''}> jede Version der Karte zählt</label></div>
+  <p class="mut" style="margin-top:0;font-size:14px">${AF.any?'Eine Karte zählt als vorhanden, wenn du sie in irgendeiner Version hast.':'Eine Karte zählt als vorhanden, wenn du genau diesen Set-Code eingetragen hast.'} Raritäten-Symbole: farbig = vorhanden, grau = fehlt. ${L.length} von ${S.length} Sets.</p>
+  ${L.slice(0,AF.slim||150).map(x=>`<details class="setp" data-si="${x.si}"><summary><span>${esc(SETS[x.si])}<small class="mut"> · ${esc((x.list[0]?.code||'').split('-')[0])}${yr(x)?' · '+esc(yr(x)):''}</small></span><span class="pbar"><i style="width:${(x.n/x.t*100).toFixed(1)}%"></i></span><span class="num">${x.n}/${x.t} · ${Math.floor(x.n/x.t*100)} %${x.rt>x.t?`<small class="mut" style="display:block">Raritäten ${x.rn}/${x.rt}</small>`:''}</span></summary><div class="setl"></div></details>`).join('')||'<p class="mut">Keine Sets gefunden.</p>'}
+  ${L.length>(AF.slim||150)?`<p><button type="button" id="smore">Weitere ${Math.min(150,L.length-(AF.slim||150))} Sets anzeigen</button></p>`:''}`;
+  const re=()=>{const p=$('#ssq').selectionStart,foc=document.activeElement?.id==='ssq';aSets(el);if(foc){const i=$('#ssq');i.focus();i.setSelectionRange(p,p)}};
+  $('#ssq').oninput=e=>{AF.sq=e.target.value;AF.slim=0;re()};$('#ssf').onchange=e=>{AF.sf=e.target.value;AF.slim=0;re()};$('#sss').onchange=e=>{AF.ss=e.target.value;re()};$('#sany').onchange=e=>{AF.any=e.target.checked;re()};
+  const mo=$('#smore');if(mo)mo.onclick=()=>{AF.slim=(AF.slim||150)+150;re()};
+  for(const d of el.querySelectorAll('details.setp'))d.addEventListener('toggle',()=>{if(!d.open)return;const x=setStats(+d.dataset.si,O);
+    d.querySelector('.setl').innerHTML=`${x.n===x.t?'<p class="up" style="margin:6px 0">✓ Komplett</p>':''}<ul class="setm">${x.list.map(k=>`<li class="${k.have?'have':'nohave'}"><span class="mut">${esc(k.code)}</span> <span data-cid="${+k.id}" translate="no">${esc(lname(card(k.id)||{en:'#'+k.id}))}</span> <span class="rbs">${k.ras.map((ra,i)=>`<span class="${k.hr[i]?'rhave':'rno'}">${rarBadge(ra)}</span>`).join('')}</span></li>`).join('')}</ul>`})}
 function invest(){let k=0,w=0,n=0;const R=[];for(const [lid] of LOCS)for(const e of locCards(lid)){if(e.kp==null||e.mi)continue;const q=+e.q||0,u=unit(e);k+=e.kp*q;w+=u*q;n+=q;R.push({lid,e,q,u,g:(u-e.kp)*q})}return {k,w,n,R}}
 function aKauf(el){const I=invest(),g=I.w-I.k;
   el.innerHTML=I.n?`<div class="kpis"><div class="kpi"><span>Bezahlt</span><b class="eur">${esc(eur(I.k))}</b></div><div class="kpi"><span>Heutiger Wert</span><b class="eur">${esc(eur(I.w))}</b></div><div class="kpi"><span>Gewinn/Verlust</span><b class="${g>=0?'up':'dn'}">${g>=0?'+':''}${esc(eur(g))}</b></div><div class="kpi"><span>Karten mit Kaufpreis</span><b>${I.n}</b></div></div>
