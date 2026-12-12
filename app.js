@@ -320,11 +320,14 @@ function mapDlg(id,i){const e=locCards(id)[i];if(!e||e.id)return;const c=fz().ca
   <div class="row"><span class="sp"></span><button value="x" formnovalidate>Abbrechen</button><button class="pri" value="ok">Zuordnen</button></div>`,async f=>{const cid=+f.pick.value;if(!cid)return;
     editCards(id,cs=>{const x=cs[i];if(!x||x.id)return;const n={id:cid};const ex=cs.find(y=>sameV(y,n));if(ex){ex.q+=x.q;cs.splice(i,1)}else{delete x.n;x.id=cid}});drawLoc(true);await saveAlias({[YGOImport.norm(e.n)]:cid});toast('Zugeordnet')});
   const sel=$('#dlgf').pick;autocomplete($('#mps'),$('#mps').nextElementSibling,c=>{if(![...sel.options].some(o=>+o.value===c.id))sel.add(new Option(optLabel(c.id),c.id));sel.value=c.id})}
-const thumbUrl=id=>/^ca-/.test(id)?(CUST[id]?.img||''):`https://images.ygoprodeck.com/images/cards_small/${+id}.jpg`;
+const thumbUrl=id=>/^ca-/.test(id)?((CUST[id]||OFA[id])?.img||''):`https://images.ygoprodeck.com/images/cards_small/${+id}.jpg`;
 let AINV=null,AINVsrc=null;
-const artsOf=id=>{if(AINVsrc!==ALT){AINV=new Map();for(const [a,m] of Object.entries(ALT)){const k=+m;if(!AINV.has(k))AINV.set(k,[k]);AINV.get(k).push(+a)}AINVsrc=ALT}const m=+(ALT[id]||id);const cu=Object.keys(CUST).filter(k=>+CUST[k].id===m).sort();return [...(AINV.get(m)||[m]),...cu]};
+const artsOf=id=>{if(AINVsrc!==ALT){AINV=new Map();for(const [a,m] of Object.entries(ALT)){const k=+m;if(!AINV.has(k))AINV.set(k,[k]);AINV.get(k).push(+a)}AINVsrc=ALT}const m=+(ALT[id]||id);const cu=Object.keys(CUST).filter(k=>+CUST[k].id===m).sort();const of=Object.keys(OFA).filter(k=>+OFA[k].id===m).sort();return [...(AINV.get(m)||[m]),...of,...cu]};
+// Overframe-Artworks (Yugipedia, im Build geladen): Overframe-Versionen zeigen sie standardmäßig
+let OFA={};fetch('data/of.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.a){OFA=j.a;AINVsrc=null;rerender()}}).catch(()=>{});
+const ofKey=e=>{if(!/Overframe/.test(e.ra||'')||!e.s)return 0;const k='ca-of-'+(+(ALT[e.id]||e.id))+'-'+e.s.split('-')[0];return OFA[k]?k:0};
 const codeArt=()=>0;  // Artwork gilt je Zeile, nicht je Set-Code (ein Set kann beide Artworks enthalten)
-const printArt=e=>codeArt(e.id,e.s)||+(ALT[e.id]||e.id);
+const printArt=e=>ofKey(e)||codeArt(e.id,e.s)||+(ALT[e.id]||e.id);
 const artId=e=>!e.id?0:e.art&&artsOf(e.id).includes(AN(e.art))?AN(e.art):printArt(e);
 async function saveArtmap(){localStorage.setItem('ygo-artmap',JSON.stringify(ARTMAP));if(SETTINGS_OK!==false){const {error}=await sb.from('settings').upsert({key:'artmap',value:ARTMAP,upd:Date.now()});if(error)toast('Artwork nur auf diesem Gerät gespeichert')}}
 const thumbImg=(id,cls='thumb')=>`<img class="${cls}" src="${thumbUrl(id)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">`;
@@ -460,7 +463,7 @@ document.addEventListener('click',e=>{
 });
 function artDlg(i){const x=locCards(curLoc)[i];if(!x?.id)return;const L=artsOf(x.id),cur=artId(x),code=x.s,main=+(ALT[x.id]||x.id);
   openDlg(`<h2>Artwork wählen</h2><p class="mut" style="margin:0">${esc(cname(x))}${code?` · ${esc(code)}`:''}</p>
-  <div class="arts artsel">${L.map((a,k)=>`<div class="artw"><button type="button" class="art${a===cur?' on':''}" data-art="${a}"><img src="${thumbUrl(a)}" alt="" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"><span>${!k?'Original':/^ca-/.test(a)?'Eigenes Artwork':'Alternatives Artwork'}</span></button>${/^ca-/.test(a)?`<button type="button" class="artdel" data-del="${a}" title="Eigenes Artwork löschen">✕</button>`:''}</div>`).join('')}
+  <div class="arts artsel">${L.map((a,k)=>`<div class="artw"><button type="button" class="art${a===cur?' on':''}" data-art="${a}"><img src="${thumbUrl(a)}" alt="" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"><span>${!k?'Original':OFA[a]?esc(OFA[a].t):/^ca-/.test(a)?'Eigenes Artwork':'Alternatives Artwork'}</span></button>${CUST[a]?`<button type="button" class="artdel" data-del="${a}" title="Eigenes Artwork löschen">✕</button>`:''}</div>`).join('')}
   <label class="art artup"><input type="file" accept="image/*" id="artfile" hidden><span class="plus">＋</span><span>Eigenes Artwork hochladen</span></label></div>
   <p class="mut" style="margin:0;font-size:13px">Gilt nur für diese Zeile. Hast du dieselbe Karte in beiden Artworks, entsteht pro Artwork eine eigene Zeile.</p>
   <div class="row"><span class="sp"></span><button value="x" formnovalidate>Abbrechen</button></div>`,null);

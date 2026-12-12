@@ -135,7 +135,14 @@ except Exception: OVF = set()
 for rows in out.values():
     for code in {r[0] for r in rows} & OVF:
         rs = [r for r in rows if r[0] == code and r[3]]
-        if len(rs) == 3 and all(r[4] is not None for r in rs):
+        if any(r[1] == 'New' for r in rs):  # MAMO/MAMS: YGOPRODeck nennt die Extended-Art-UR "New"
+            for r in rs:
+                if r[1] == 'New': r[1] = 'Ultra Rare (Overframe)'
+                elif r[1] == 'Starlight Rare': r[1] += ' (Overframe)'
+        elif len(rs) == 3 and any(r[1] == 'Secret Rare' for r in rs):  # echte Secret Rare (laut Yugipedia-Galerie): nur StR ist Overframe
+            for r in rs:
+                if r[1] == 'Starlight Rare': r[1] += ' (Overframe)'
+        elif len(rs) == 3 and all(r[4] is not None for r in rs):
             rs.sort(key=lambda r: r[4])
             for r, n in zip(rs, ('Ultra Rare', 'Ultra Rare (Overframe)', 'Starlight Rare (Overframe)')):
                 if r[1] != n: r[1] = n; r[5] = 1
@@ -188,3 +195,57 @@ for pid in need:
     if any(v): avg[pid] = [round(x, 2) if x else 0 for x in v]
 json.dump({'v': stand, 'a': avg}, open(os.path.join(OUT, 'avg.json'), 'w'), separators=(',', ':'))
 print(f'{len(cards)} Karten, {sum(map(len, out.values()))} Drucke, {len(prods)} Produkte, Stand {stand}')
+
+# ---- Overframe-Artworks von Yugipedia (nur im GitHub-Build, YGO_OF=1): je Karte und Set ein Bild als Alt Art
+def overframe_art():
+    import urllib.parse
+    UA = {'User-Agent': 'ygo-collection-build/1.0 (https://ygo-collection.github.io)'}
+    def api(p):
+        u = 'https://yugipedia.com/api.php?' + urllib.parse.urlencode({**p, 'format': 'json'})
+        return json.load(urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=40))
+    want = {}  # Kartenname -> (id, {Set-Prefix})
+    for c in en:
+        pre = {s['set_code'].split('-')[0] for s in c.get('card_sets') or [] if s['set_code'] in OVF}
+        if pre: want[c['name']] = (c['id'], pre)
+    names, files = list(want), {}
+    for i in range(0, len(names), 40):
+        p = {'action': 'query', 'titles': '|'.join('Card Gallery:' + n for n in names[i:i + 40]), 'prop': 'images', 'imlimit': 'max', 'redirects': 1}
+        imgs = collections.defaultdict(list)
+        while True:
+            r = api(p)
+            back = {x['to']: x['from'] for x in r['query'].get('redirects', []) + r['query'].get('normalized', [])}
+            for pg in r['query']['pages'].values():
+                t = pg['title']; t = back.get(back.get(t, t), back.get(t, t))
+                imgs[t.split(':', 1)[1]] += [x['title'] for x in pg.get('images', [])]
+            if 'continue' not in r: break
+            p.update(r['continue'])
+        for n, ims in imgs.items():
+            if n not in want: continue
+            cid, pre = want[n]
+            for pf in pre:
+                cand = [x for x in ims if f'-{pf}-EN-' in x]
+                best = [x for x in cand if '-EA' in x] or [x for x in cand if '-StR-' in x] or [x for x in cand if '-UR-' in x]
+                if best: files[best[0]] = (cid, pf)
+    fl, res = list(files), {}
+    os.makedirs(os.path.join(OUT, 'of'), exist_ok=True)
+    for i in range(0, len(fl), 40):
+        r = api({'action': 'query', 'titles': '|'.join(fl[i:i + 40]), 'prop': 'imageinfo', 'iiprop': 'url', 'iiurlwidth': 420})
+        back = {x['to']: x['from'] for x in r['query'].get('normalized', [])}
+        for pg in r['query']['pages'].values():
+            info = (pg.get('imageinfo') or [{}])[0]; url = info.get('thumburl') or info.get('url')
+            key = back.get(pg['title'], pg['title'])
+            if not url or key not in files: continue
+            cid, pf = files[key]; ext = os.path.splitext(urllib.parse.urlparse(url).path)[1].lower() or '.png'
+            fn = f'{cid}-{pf}{ext}'
+            try:
+                data = urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=40).read()
+                open(os.path.join(OUT, 'of', fn), 'wb').write(data)
+                res[f'ca-of-{cid}-{pf}'] = {'id': cid, 'img': 'data/of/' + fn, 't': 'Overframe (' + pf + ')'}
+            except Exception as e: print('Overframe-Bild fehlgeschlagen', key, e)
+    return res
+ofa = {}
+if os.environ.get('YGO_OF') == '1':
+    try: ofa = overframe_art()
+    except Exception as e: print('Overframe-Artworks nicht geladen:', e)
+json.dump({'v': stand, 'a': ofa}, open(os.path.join(OUT, 'of.json'), 'w'), separators=(',', ':'))
+print(len(ofa), 'Overframe-Artworks')
