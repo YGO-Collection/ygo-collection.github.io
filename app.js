@@ -183,6 +183,7 @@ function route(){const h=location.hash.slice(1)||'uebersicht';
   return h}
 function render(){
   const h=route(),v=$('#view');setArt(h.startsWith('ort-')?h.slice(4):null);setTimeout(trackPres,0);
+  if(h.startsWith('share='))return vShare(v,h.slice(6));
   if(!sb)return vSetup(v);if(!SESSION)return vLogin(v);if(ROLE===null)return vNoAccess(v);
   if(!CARDS.size||!locsReady){v.innerHTML='<p class="mut">Lädt …</p>';return}
   if(h==='mitglieder')return vMembers(v);
@@ -236,7 +237,7 @@ const RARS=[[/quarter century/,'QCSR','linear-gradient(135deg,#b8860b,#f7e7a6 45
 const rarInfo=ra=>{const l=String(ra||'').toLowerCase();return RARS.find(x=>x[0].test(l))};
 const rarBadge=ra=>{if(!ra)return '';const x=rarInfo(ra);return `<span class="rb" style="--rb:${x?x[2]:'var(--hover)'};--ri:${x?x[3]:'var(--ink)'}" title="${esc(ra)}">${esc(x?x[1]:ra)}</span>`};
 const rarAb=r=>String(r||'').split(/[\s-]+/).filter(Boolean).map(w=>w[0]).join('');
-function verOpts(id){const rs=prints(id);return [{i:'',t:`Günstigste Version · ${eur(mkt(id))}`,a:+(ALT[id]||id),k:'gunstigste billigste'},...rs.map((r,i)=>{const pr=r[3]&&PRICES['p'+r[3]]!=null?PRICES['p'+r[3]]:r[4];const ra=r[1],t=`${r[0]} · ${r[1]} · ${SETS[r[2]]||''} · ${pr!=null?(r[5]?'':'≈ ')+eur(pr):'kein Preis'}`;return {i:String(i),t,ra,p:r[3]||0,a:codeArt(id,r[0])||+(ALT[id]||id),k:norm(t+' '+rarAb(r[1])+' '+r[0].split('-')[0]+(/^Weitere/.test(r[1])?' promo sneak peek weitere':'')+(/Neuauflage/.test(r[1])?' neuauflage reprint modern':''))}})]}
+function verOpts(id){const rs=prints(id);return [{i:'',t:`${_t('Günstigste Version')} · ${eur(mkt(id))}`,a:+(ALT[id]||id),k:'gunstigste billigste'},...rs.map((r,i)=>{const pr=r[3]&&PRICES['p'+r[3]]!=null?PRICES['p'+r[3]]:r[4];const ra=r[1],t=`${r[0]} · ${r[1]} · ${SETS[r[2]]||''} · ${pr!=null?(r[5]?'':'≈ ')+eur(pr):'kein Preis'}`;return {i:String(i),t,ra,p:r[3]||0,a:codeArt(id,r[0])||+(ALT[id]||id),k:norm(t+' '+rarAb(r[1])+' '+r[0].split('-')[0]+(/^Weitere/.test(r[1])?' promo sneak peek weitere':'')+(/Neuauflage/.test(r[1])?' neuauflage reprint modern':''))}})]}
 function verSel(e){const rs=prints(e.id);if(!rs.length)return '<span class="mut">Keine Set-Daten</span>';const o=verOpts(e.id);
   const cur=o.find(x=>x.i!==''&&rs[+x.i][0]===e.s&&rs[+x.i][1]===e.ra)||o[0];
   return `<div class="ac vac"><input class="ver" data-vs value="${esc(cur.t)}" title="${esc(cur.t)}" placeholder="Setname, Set-Kürzel oder Rarität…" autocomplete="off" aria-label="Version"><ul class="hide"></ul></div>`}
@@ -444,7 +445,7 @@ const FMTS={tcg:{n:'TCG',d:'Advanced-Format mit aktueller TCG-Banlist'},ocg:{n:'
 const TRE=/turnier|tournament|competitive|kompetitiv|wettkampf|meta|torneo|tournoi|comp[eé]t/i;
 const defFmt=()=>FMTS[TCHK._d]?TCHK._d:'tcg';
 /* Format pro Deck: eigene Wahl ('off' oder Format), sonst Standardformat, wenn der Tag nach Turnier/Competitive klingt */
-const tcOn=id=>{const v=TCHK[id];if(v===false||v==='off')return null;if(v===true)return defFmt();if(FMTS[v])return v;const l=LOCS.get(id);return l&&(TRE.test(KINDS[l.kind]||'')||TRE.test(l.kind||''))?defFmt():null};
+const tcOn=id=>{const v=TCHK[id];if(v===false||v==='off')return null;if(v===true)return defFmt();if(FMTS[v])return v;const l=LOCS.get(id);return TCHK._d!=='none'&&l&&(TRE.test(KINDS[l.kind]||'')||TRE.test(l.kind||''))?defFmt():null};
 const viewFmt=()=>(curLoc&&LOCS.has(curLoc)&&tcOn(curLoc))||defFmt();
 const mainId=id=>+(ALT[id]||id);
 const banOf=(c,f)=>{if(!c)return null;const m=mainId(c.id);if(FMT&&FMT.b[f]){const b=FMT.b[f][m];return b??null}return f==='tcg'?c.b??null:null};
@@ -504,29 +505,30 @@ function drawLoc(force){
 let PK=null;
 function pkClose(){$('#lcpop')?.remove();PK=null}
 document.addEventListener('click',e=>{
-  const li=e.target.closest('#lcpop li');if(li&&PK){const {i,f}=PK,v=li.dataset.v;pkClose();
-    editCards(curLoc,cs=>{const c=cs[i];if(!c)return;if(v&&!(f==='c'&&v==='NM'))c[f]=v;else delete c[f]});drawLoc(true);return}
-  const b=e.target.closest('#ltab [data-pk]');if(!b){if(!e.target.closest('#lcpop'))pkClose();return}
-  if(!canWrite)return;const tr=b.closest('tr[data-i]'),i=+tr.dataset.i,f=b.dataset.pk,cur=locCards(curLoc)[i]?.[f]||(f==='c'?'NM':'');
+  const li=e.target.closest('#lcpop li');if(li&&PK){const {i,f,w}=PK,v=li.dataset.v;pkClose();const ed=cs=>{const c=cs[i];if(!c)return;if(v&&!(f==='c'&&v==='NM'))c[f]=v;else delete c[f]};
+    if(w){whEdit(w,ed);drawWH()}else{editCards(curLoc,ed);drawLoc(true)}return}
+  const b=e.target.closest('#ltab [data-pk],[data-whl] [data-pk]');if(!b){if(!e.target.closest('#lcpop'))pkClose();return}
+  if(!canWrite)return;const tr=b.closest('tr[data-i]'),i=+tr.dataset.i,f=b.dataset.pk,w=tr.closest('[data-whl]')?.dataset.whl,cur=(w?WH[w]:locCards(curLoc))[i]?.[f]||(f==='c'?'NM':'');
   if(PK&&PK.b===b){pkClose();return}pkClose();
   const L=f==='lg'?LANGS:CONDS,ul=document.createElement('ul');ul.id='lcpop';ul.className='lcpop';
   ul.innerHTML=(f==='lg'?`<li data-v="" class="${cur?'':'on'}">${ADJ.d?flag(ADJ.d):''}<span class="mut">${ADJ.d?'Standard ('+esc(LANGS.find(x=>x[0]===ADJ.d)?.[1]||ADJ.d)+')':'Keine Angabe'}</span></li>`:'')+L.map(x=>`<li data-v="${x[0]}" class="${x[0]===cur?'on':''}">${f==='lg'?flag(x[0]):condB(x[0])}<span>${esc(x[1])}</span></li>`).join('');
   document.body.append(ul);const r=b.getBoundingClientRect();ul.style.left=Math.min(r.left,innerWidth-ul.offsetWidth-8)+'px';
-  ul.style.top=(r.bottom+ul.offsetHeight+8>innerHeight?Math.max(8,r.top-ul.offsetHeight-4):r.bottom+4)+'px';PK={i,f,b,y:scrollY}});
+  ul.style.top=(r.bottom+ul.offsetHeight+8>innerHeight?Math.max(8,r.top-ul.offsetHeight-4):r.bottom+4)+'px';PK={i,f,b,w,y:scrollY}});
 addEventListener('scroll',()=>{if(PK&&Math.abs(scrollY-PK.y)>40)pkClose()},{passive:true});addEventListener('hashchange',pkClose);
 function applyVer(c,v){const r=prints(c.id)[+v];if(v===''||!r){delete c.s;delete c.ra;delete c.pid}else{c.s=r[0];c.ra=r[1];if(r[3])c.pid=r[3];else delete c.pid}}
 /* searchable version field */
 const VS={inp:null,res:[],sel:0};
 function vsShow(){const inp=VS.inp;if(!inp)return;const ul=inp.nextElementSibling;ul.classList.toggle('hide',!VS.res.length);
   ul.innerHTML=VS.res.map((o,j)=>`<li data-j="${j}" class="${j===VS.sel?'on':''}">${thumbImg(o.a)}<span>${o.ra?rarBadge(o.ra):''}${esc(o.t)}</span>${o.p&&canWrite?`<button type="button" class="vfix ghost sm" data-fix="${o.p}" title="Rarität dieser Version korrigieren">✎</button>`:''}</li>`).join('');ul.querySelector('li.on')?.scrollIntoView({block:'nearest'})}
-function vsFilter(){const inp=VS.inp,tr=inp.closest('tr[data-i]'),e=locCards(curLoc)[+tr.dataset.i];if(!e)return;const all=verOpts(e.id);
+function vsFilter(){const inp=VS.inp,tr=inp.closest('tr[data-i]'),w=tr.closest('[data-whl]')?.dataset.whl,e=(w?WH[w]:locCards(curLoc))[+tr.dataset.i];if(!e)return;const all=verOpts(e.id);
   const q=inp.value===inp.dataset.o?'':norm(inp.value),tk=q.split(' ').filter(Boolean);VS.res=tk.length?all.filter(o=>{const w=o.k.split(' ');return tk.every(t=>w.some(x=>x.startsWith(t)))}):all;VS.sel=0;vsShow()}
 async function rarFix(o){const pid=+o.p;if(!pid)return;const v=prompt(_t('Rarität dieser Cardmarket-Version (gilt für alle Nutzer), z. B. „Ultra Rare (Overframe)“. Leer = zurücksetzen.'),o.ra||'');if(v===null)return;const n=v.trim();
   if(n)RARFIX[pid]=n;else delete RARFIX[pid];localStorage.setItem('ygo-rarfix',JSON.stringify(RARFIX));PCACHE.clear();
   for(const [lid] of LOCS)if(locCards(lid).some(e=>+e.pid===pid))editCards(lid,cs=>{for(const e of cs)if(+e.pid===pid){const r=prints(e.id).find(r=>r[3]===pid);if(r)e.ra=r[1]}});
   if(SETTINGS_OK!==false){const {error}=await sb.from('settings').upsert({key:'rarfix',value:RARFIX,upd:Date.now()});if(error)toast('Nur auf diesem Gerät gespeichert')}
   VS.res=[];vsShow();VS.inp?.blur();drawLoc(true);toast('Rarität gespeichert')}
-function vsPick(o){const inp=VS.inp,tr=inp.closest('tr[data-i]'),i=+tr.dataset.i;inp.dataset.o=o.t;inp.value=o.t;VS.res=[];vsShow();inp.blur();
+function vsPick(o){const inp=VS.inp,tr=inp.closest('tr[data-i]'),i=+tr.dataset.i,w=tr.closest('[data-whl]')?.dataset.whl;inp.dataset.o=o.t;inp.value=o.t;VS.res=[];vsShow();inp.blur();
+  if(w){whEdit(w,L=>{const c=L[i];if(c)applyVer(c,o.i)});drawWH();return}
   editCards(curLoc,cs=>{const c=cs[i];if(c)applyVer(c,o.i)});drawLoc(true)}
 document.addEventListener('focusin',e=>{const inp=e.target.closest?.('input[data-vs]');if(!inp)return;VS.inp=inp;inp.dataset.o=inp.value;inp.select();vsFilter()});
 document.addEventListener('input',e=>{if(e.target===VS.inp)vsFilter()});
@@ -702,14 +704,14 @@ function moves(){const ref=ALRM().ref,out=[];
     const r=prints(e.id).find(x=>x[3]===pid),now=PRICES['p'+pid]!=null?PRICES['p'+pid]:r?.[4],old=a[ref];if(!now||!old||now/old>8||old/now>8)continue;/* Ausreißer in der Cardmarket-Liste ignorieren */const f=adjF(e),d=(now-old)*f;out.push({h,now:now*f,old:old*f,d,dt:d*h.q,pc:(now-old)/old*100})}
   return out}
 const REFN=['dem Ø von gestern','dem Ø der letzten 7 Tage','dem Ø der letzten 30 Tage'];
-function alarmList(){const A=ALRM();return moves().filter(m=>Math.abs(m.pc)>=A.p&&m.now>=A.min)}
+function alarmList(){const A=ALRM();if(!ALON())return [];return moves().filter(m=>Math.abs(m.pc)>=A.p&&m.now>=A.min)}
 /* ---------- Auswertungen ---------- */
 let AF={t:'moves',any:false,sq:''};
-const ATABS=[['moves','Preisbewegungen'],['fehl','Fehlkarten & Ausgeliehen'],['tausch','Tausch & Verkauf'],['sets','Set-Fortschritt'],['kauf','Kaufpreise'],['log','Änderungen']];
-function vAusw(v){if(!ATABS.some(t=>t[0]===AF.t))AF.t='moves';
-  v.innerHTML=`<h2 style="margin:0 0 12px">Auswertungen</h2><div class="tabs">${ATABS.map(([k,n])=>`<button type="button" class="${AF.t===k?'pri':'ghost'}" data-at="${k}">${n}</button>`).join('')}</div><div id="aus"></div>`;
+const ATABS=[['moves','Preisbewegungen'],['fehl','Fehlkarten & Ausgeliehen'],['tausch','Tausch & Verkauf'],['wh','Wants & Haves'],['sets','Set-Fortschritt'],['kauf','Kaufpreise'],['log','Änderungen']];
+function vAusw(v){const TB=ATABS.filter(([k])=>k==='tausch'?TRON():k==='wh'?WHON():true);if(!TB.some(t=>t[0]===AF.t))AF.t='moves';
+  v.innerHTML=`<h2 style="margin:0 0 12px">Auswertungen</h2><div class="tabs">${TB.map(([k,n])=>`<button type="button" class="${AF.t===k?'pri':'ghost'}" data-at="${k}">${n}</button>`).join('')}</div><div id="aus"></div>`;
   for(const b of v.querySelectorAll('[data-at]'))b.onclick=()=>{AF.t=b.dataset.at;vAusw(v)};
-  const el=$('#aus');({moves:aMoves,fehl:aFehl,tausch:aTausch,sets:aSets,kauf:aKauf,log:aLog})[AF.t](el)}
+  const el=$('#aus');({moves:aMoves,fehl:aFehl,tausch:aTausch,wh:aWH,sets:aSets,kauf:aKauf,log:aLog})[AF.t](el)}
 const hName=h=>`<td>${cellName(h.e)}</td>`;
 const where=h=>h.locs.map(([lid,q])=>`<a href="#ort-${esc(lid)}">${esc(LOCS.get(lid)?.name)}</a> ×${q}`).join(', ');
 function aMoves(el){const A=ALRM(),M=moves();if(!M.length){el.innerHTML='<p class="mut">Noch keine Vergleichswerte geladen.</p>';return}
@@ -733,13 +735,94 @@ function tradeList(){const T=TRD(),by=new Map();
   const R=[];for(const [m,g] of by){let sur=Math.min(g.tot-g.deck,g.tot-Math.max(T.keep,g.deck));if(sur<=0)continue;
     for(const o of g.out.sort((a,b)=>unit(a.e)-unit(b.e))){if(sur<=0)break;const n=Math.min(sur,o.q);sur-=n;if(unit(o.e)>=T.min)R.push({...o,n,u:unit(o.e)})}}
   return R.sort((a,b)=>b.u*b.n-a.u*a.n)}
-function aTausch(el){const T=TRD(),R=tradeList(),sum=R.reduce((a,r)=>a+r.u*r.n,0);
-  el.innerHTML=`<p class="mut" style="margin-top:0">Karten außerhalb deiner Decks, von denen du mehr als <b>${T.keep}</b> hast (Decks zählen mit), ab <b>${esc(eur(T.min))}</b> pro Stück. Beides änderst du unter <a href="#einstellungen" data-hl='#s-tk,#s-tm'>Einstellungen</a>.</p>
+function aTausch(el){if(WH.man){const R=haveRows(),sum=R.reduce((a,r)=>a+r.u*r.n,0);
+  el.innerHTML=`<p class="mut" style="margin-top:0">Manuelle Liste: Du stellst selbst zusammen, was du tauschen oder verkaufen willst. Umschalten unter <a href="#einstellungen" data-hl='#s-tman'>Einstellungen</a>.</p><div class="row" style="margin-bottom:10px"><b>${R.reduce((a,r)=>a+r.n,0)}</b>&nbsp;Karten · <b class="eur">${esc(eur(sum))}</b><span class="sp"></span><button id="tcsv"${R.length?'':' disabled'}>Als CSV exportieren</button></div>${whTable('haves')}`;
+  whWire(el);$('#tcsv').onclick=()=>rowsCsv(R,'Tauschliste');return}
+  const T=TRD(),R=tradeList(),sum=R.reduce((a,r)=>a+r.u*r.n,0);
+  el.innerHTML=`<p class="mut" style="margin-top:0">Karten außerhalb deiner Decks, von denen du mehr als <b>${T.keep}</b> hast (Decks zählen mit), ab <b>${esc(eur(T.min))}</b> pro Stück. Beides änderst du unter <a href="#einstellungen" data-hl='#s-tk,#s-tm,#s-tman'>Einstellungen</a>, dort kannst du die Liste auch selbst zusammenstellen.</p>
   <div class="row" style="margin-bottom:10px"><b>${R.reduce((a,r)=>a+r.n,0)}</b>&nbsp;Karten · <b class="eur">${esc(eur(sum))}</b><span class="sp"></span><button id="tcsv"${R.length?'':' disabled'}>Als CSV exportieren</button></div>
   <table class="stack"><thead><tr><th>Karte</th><th class="num">Übrig</th><th>Liegt in</th><th class="num">Preis/Stk</th><th class="num">Summe</th></tr></thead><tbody>${R.map(r=>`<tr><td>${cellName(r.e)}</td><td class="num">${r.n}</td><td><a href="#ort-${esc(r.lid)}">${esc(LOCS.get(r.lid).name)}</a></td><td class="num">${esc(eur(r.u))}</td><td class="num eur">${esc(eur(r.u*r.n))}</td></tr>`).join('')||'<tr><td class="mut">Keine überzähligen Karten.</td></tr>'}</tbody></table>`;
-  const b=$('#tcsv');if(b)b.onclick=()=>{const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',L=['Name;Deutscher Name;Set-Code;Rarität;Sprache;Zustand;Anzahl;Preis/Stk;Liegt in'];
-    for(const r of R){const c=card(r.e.id);L.push([cname(r.e),(c?.de||'')+' '+(c?.lo||''),r.e.s||'',r.e.ra||'',lgOf(r.e),r.e.c||'NM',r.n,r.u.toFixed(2).replace('.',','),LOCS.get(r.lid).name].map(q).join(';'))}
-    save(new Blob(['﻿'+L.join('\r\n')],{type:'text/csv'}),'Tauschliste '+today()+'.csv')}}
+  const b=$('#tcsv');if(b)b.onclick=()=>rowsCsv(R,'Tauschliste')}
+/* ---------- Tausch manuell & Wants/Haves (settings 'wh': {man, fm, haves:[], wants:[]}) ---------- */
+function dlBlob(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+let WH={man:false,fm:true,haves:[],wants:[]};try{WH={...WH,...JSON.parse(localStorage.getItem('ygo-wh')||'{}')}}catch(e){}
+const ALON=()=>ALRM().on!==false,TRON=()=>TRD().on!==false,WHON=()=>(UI.wh||{}).on!==false;
+async function saveWH(){localStorage.setItem('ygo-wh',JSON.stringify(WH));if(sb&&SETTINGS_OK!==false){const {error}=await sb.from('settings').upsert({key:'wh',value:WH,upd:Date.now()});if(error)toast('Speichern fehlgeschlagen: '+error.message)}}
+function whEdit(k,f){const L=(WH[k]||[]).map(e=>({...e}));f(L);WH={...WH,[k]:L.filter(e=>(+e.q||0)>0)};saveWH()}
+function drawWH(){const el=$('#aus');if(el&&AF.t==='tausch')aTausch(el);else if(el&&AF.t==='wh')aWH(el)}
+const haveRows=()=>WH.man?WH.haves.map(e=>({e,n:+e.q||0,u:unit(e)})):tradeList().map(r=>({e:r.e,n:r.n,u:r.u,lid:r.lid}));
+function wantRows(){const R=WH.wants.map(e=>({e,n:+e.q||0,u:unit(e)}));if(WH.fm)for(const [lid] of LOCS)for(const e of locCards(lid))if(e.mi&&e.id)R.push({e,n:+e.q||0,u:unit(e),lid,auto:1});return R}
+function whTable(k){const d=canWrite?'':' disabled',L=WH[k]||[];
+  return `${canWrite?`<div class="ac" style="margin:6px 0 10px;max-width:520px"><input id="wha-${k}" placeholder="Karte hinzufügen…" autocomplete="off"><ul class="hide"></ul></div>`:''}
+  <table class="stack whl" data-whl="${k}"><thead><tr><th>Karte</th><th class="num">Anz.</th><th>Version</th><th>Sprache / Zustand</th><th class="num">Preis/Stk</th><th>Notiz</th><th></th></tr></thead><tbody>${L.map((e,i)=>`<tr data-i="${i}"><td>${cellName(e)}</td><td class="num"><input type="number" min="0" max="999" data-wf="q" value="${+e.q||1}" style="width:68px"${d}></td><td>${verSel(e)}</td><td>${lcSel(e)}</td><td class="num"><input data-wf="p" inputmode="decimal" placeholder="${esc(eur(baseUnit(e)*adjF(e)))}" value="${e.p??''}" style="width:96px" title="Leer = Cardmarket-Preis"${d}></td><td><input data-wf="no" value="${esc(e.no||'')}" placeholder="z. B. nur Tausch" style="min-width:120px"${d}></td><td class="num">${canWrite?`<button type="button" class="sm ghost" data-wdel="${i}" title="Entfernen">✕</button>`:''}</td></tr>`).join('')||'<tr><td class="mut" colspan="7">Noch leer. Füge oben Karten hinzu.</td></tr>'}</tbody></table>`}
+function whWire(el){for(const k of ['haves','wants']){const inp=el.querySelector('#wha-'+k);if(inp)autocomplete(inp,inp.nextElementSibling,c=>{if(!c.id)return;whEdit(k,L=>{const m=L.find(e=>e.id===c.id&&!e.s&&e.p==null&&!e.art);if(m&&!c.art)m.q=(+m.q||0)+1;else L.push({id:c.id,q:1,...(c.art?{art:c.art}:{})})});drawWH();setTimeout(()=>$('#wha-'+k)?.focus(),0)})}
+  for(const t of el.querySelectorAll('[data-whl]')){const k=t.dataset.whl;
+    t.onchange=e=>{const x=e.target,f=x.dataset.wf;if(!f)return;const i=+x.closest('tr').dataset.i;
+      whEdit(k,L=>{const c=L[i];if(!c)return;if(f==='q')c.q=Math.max(0,parseInt(x.value)||0);else if(f==='p'){const v=parseFloat(String(x.value).replace(',','.'));if(isNaN(v))delete c.p;else c.p=v}else{const v=x.value.trim();if(v)c.no=v;else delete c.no}});if(f!=='no')drawWH()};
+    t.addEventListener('click',e=>{const b=e.target.closest('[data-wdel]');if(b){whEdit(k,L=>{L.splice(+b.dataset.wdel,1)});drawWH()}})}}
+function rowsCsv(R,name){const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',L=[[_t('Name'),_t('Englischer Name'),_t('Set-Code'),_t('Rarität'),_t('Sprache'),_t('Zustand'),_t('Anzahl'),_t('Preis/Stk'),_t('Liegt in'),_t('Notiz')].join(';')];
+  for(const r of R){const c=r.e.id&&card(r.e.id);L.push([cname(r.e),c?.en||'',r.e.s||'',r.e.ra||'',lgOf(r.e),r.e.c||'NM',r.n,r.u.toFixed(2).replace('.',','),r.lid?LOCS.get(r.lid)?.name||'':'',r.e.no||''].map(q).join(';'))}
+  dlBlob(new Blob(['﻿'+L.join('\r\n')],{type:'text/csv'}),_t(name)+' '+today()+'.csv')}
+/* Felder für Teilen/Export */
+const WHF=[['q','Anzahl'],['name','Kartenname'],['en','Englischer Name'],['set','Set-Code'],['sn','Setname'],['ra','Rarität'],['lg','Sprache'],['c','Zustand'],['u','Preis/Stk'],['sum','Summe'],['no','Notiz'],['img','Kartenbild']];
+const whF=()=>({q:1,name:1,en:0,set:1,sn:0,ra:1,lg:1,c:1,u:1,sum:0,no:1,img:1,h:1,w:1,...((UI.wh||{}).f||{})});
+const WHK=['id','art','q','name','en','set','sn','ra','lg','c','u','no'];
+function whOut(R){return R.map(({e,n,u})=>{const c=e.id&&card(e.id),r=e.s&&e.id&&prints(e.id).find(x=>x[0]===e.s&&x[1]===e.ra);return {id:e.id?+mainId(e.id):0,art:e.id?String(artId(e)):'',q:n,name:cname(e),en:c?.en||'',set:e.s||'',sn:r?SETS[r[2]]||'':'',ra:e.ra||'',lg:lgOf(e),c:e.c||'NM',u:Math.round(u*100)/100,no:e.no||''}})}
+const whName=r=>{const c=r.id&&card(r.id);return c?lname(c):r.name||r.en||'?'};
+function whDetail(r,F){const p=[];if(F.en&&r.en&&r.en!==whName(r))p.push(r.en);if(F.set&&r.set)p.push(r.set);if(F.sn&&r.sn)p.push(r.sn);if(F.ra&&r.ra)p.push(r.ra);if(F.lg&&r.lg)p.push(r.lg);if(F.c&&r.c)p.push(r.c);return p}
+function whText(D,F){const L=[D.t,_t('Stand')+': '+D.d];const sec=(n,R)=>{if(!R)return;L.push('',`${n} (${R.reduce((a,r)=>a+r.q,0)})`);for(const r of R){const d=whDetail(r,F),pr=[];if(F.u)pr.push(eur(r.u));if(F.sum)pr.push('= '+eur(r.u*r.q));L.push(`${F.q?r.q+'x ':''}${F.name?whName(r):r.en||whName(r)}${d.length?' · '+d.join(' · '):''}${pr.length?' · '+pr.join(' '):''}${F.no&&r.no?' – '+r.no:''}`)}};
+  sec('HAVES',D.h);sec('WANTS',D.w);return L.join('\n')}
+function whHtml(D,F){const sec=(n,R)=>!R?'':`<section style="margin-top:18px"><h3>${n} <span class="mut">(${R.reduce((a,r)=>a+r.q,0)}${F.u?' · '+esc(eur(R.reduce((a,r)=>a+r.u*r.q,0))):''})</span></h3><table class="stack"><tbody>${R.map(r=>{const d=whDetail(r,F);return `<tr><td><span class="cn">${F.img&&r.id?thumbImg(r.art||r.id):''}<span>${F.name||!r.en?`<span translate="no">${esc(whName(r))}</span>`:`<span translate="no">${esc(r.en)}</span>`}${d.length?`<small>${F.ra&&r.ra?rarBadge(r.ra):''}${esc(d.join(' · '))}</small>`:''}${F.no&&r.no?`<small>${esc(r.no)}</small>`:''}</span></span></td>${F.q?`<td class="num">${r.q}×</td>`:''}${F.u?`<td class="num">${esc(eur(r.u))}</td>`:''}${F.sum?`<td class="num eur">${esc(eur(r.u*r.q))}</td>`:''}</tr>`}).join('')||'<tr><td class="mut">Keine</td></tr>'}</tbody></table></section>`;
+  return sec('Haves',D.h)+sec('Wants',D.w)}
+async function b64z(o){const b=new Uint8Array(await new Response(new Blob([JSON.stringify(o)]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());let t='';for(const x of b)t+=String.fromCharCode(x);return btoa(t).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
+async function unb64z(t){const b=Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));return JSON.parse(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text())}
+function whData(){const F=whF(),t=($('#wht')?.value||'').trim()||_t('Wants & Haves von *').replace('*',uname());return {t,d:new Date().toLocaleDateString(window.I18N?I18N.loc():'de-DE'),h:F.h?whOut(haveRows()):null,w:F.w?whOut(wantRows()):null}}
+async function whLink(){const F=whF(),D=whData(),pk=r=>WHK.map(k=>k==='name'?(r.id?'':r.name):k==='en'?(r.id?'':r.en):k==='sn'?(r.set?'':r.sn):(k==='u'&&!F.u&&!F.sum)||(k==='no'&&!F.no)?'':r[k]);
+  const o={v:1,t:D.t,d:D.d,f:WHF.map(x=>x[0]).filter(k=>F[k]),h:D.h&&D.h.map(pk),w:D.w&&D.w.map(pk)};return location.origin+location.pathname+'#share='+await b64z(o)}
+function copyTxt(t,m){return navigator.clipboard.writeText(t).then(()=>toast(_t(m)),()=>openDlg(`<h2>Kopieren</h2><textarea style="width:100%;min-height:240px">${esc(t)}</textarea><div class="row" style="justify-content:flex-end;margin-top:10px"><button value="cancel" formmethod="dialog">Schließen</button></div>`))}
+/* Bild: Canvas-PNG, Kartenbilder nur wenn der Server sie freigibt (sonst ohne Bilder) */
+async function whPng(D,F,withImg=true){const R=[...(D.h?[['Haves',D.h]]:[]),...(D.w?[['Wants',D.w]]:[])],W=1000,RH=F.img&&withImg?62:40,cv=document.createElement('canvas');
+  const rows=R.reduce((a,[,L])=>a+Math.max(1,L.length),0),H=90+R.length*56+rows*RH+40;cv.width=W*2;cv.height=H*2;const x=cv.getContext('2d');x.scale(2,2);
+  const ff=getComputedStyle(document.body).fontFamily||'sans-serif',ac=getComputedStyle(document.documentElement).getPropertyValue('--pri').trim()||'#c9a227';
+  x.fillStyle='#14161d';x.fillRect(0,0,W,H);x.fillStyle=ac;x.fillRect(0,0,W,6);x.fillStyle='#f2f2f2';x.font=`700 28px ${ff}`;x.fillText(D.t,28,50);x.fillStyle='#9aa0ab';x.font=`15px ${ff}`;x.fillText(_t('Stand')+': '+D.d,28,74);
+  const imgs=new Map();if(F.img&&withImg)await Promise.all(R.flatMap(([,L])=>L).filter(r=>r.id).map(r=>new Promise(res=>{const k=String(r.art||r.id);if(imgs.has(k))return res();const im=new Image();im.crossOrigin='anonymous';const to=setTimeout(res,5000);im.onload=()=>{clearTimeout(to);imgs.set(k,im);res()};im.onerror=()=>{clearTimeout(to);res()};im.src=thumbUrl(k)})));
+  let y=96;for(const [n,L] of R){x.fillStyle=ac;x.font=`700 20px ${ff}`;const tq=L.reduce((a,r)=>a+r.q,0);x.fillText(`${n} (${tq})`,28,y+24);if(F.u){x.textAlign='right';x.fillStyle='#9aa0ab';x.font=`15px ${ff}`;x.fillText(eur(L.reduce((a,r)=>a+r.u*r.q,0)),W-28,y+24);x.textAlign='left'}y+=40;
+    if(!L.length){x.fillStyle='#9aa0ab';x.font=`15px ${ff}`;x.fillText(_t('Keine'),28,y+24);y+=RH;continue}
+    for(const [i,r] of L.entries()){if(i%2){x.fillStyle='#1b1e27';x.fillRect(16,y,W-32,RH)}let lx=28;const im=imgs.get(String(r.art||r.id));if(F.img&&imgs.size){if(im)x.drawImage(im,lx,y+4,38,RH-8);lx+=50}
+      x.fillStyle='#f2f2f2';x.font=`600 17px ${ff}`;const nm=(F.q?r.q+'× ':'')+(F.name||!r.en?whName(r):r.en);const d=whDetail(r,F).join(' · ')+(F.no&&r.no?(whDetail(r,F).length?' – ':'')+r.no:'');
+      const fit=(s,w)=>{if(x.measureText(s).width<=w)return s;while(s.length>1&&x.measureText(s+'…').width>w)s=s.slice(0,-1);return s+'…'};const mw=W-lx-(F.u||F.sum?230:40);
+      x.fillText(fit(nm,mw),lx,y+(d?RH/2-2:RH/2+6));if(d){x.fillStyle='#9aa0ab';x.font=`14px ${ff}`;x.fillText(fit(d,mw),lx,y+RH/2+18)}
+      x.textAlign='right';x.font=`600 16px ${ff}`;x.fillStyle='#f2f2f2';if(F.sum){x.fillText(eur(r.u*r.q),W-28,y+RH/2+6);if(F.u){x.fillStyle='#9aa0ab';x.font=`14px ${ff}`;x.fillText(eur(r.u)+' / '+_t('Stk.'),W-140,y+RH/2+6)}}else if(F.u)x.fillText(eur(r.u),W-28,y+RH/2+6);x.textAlign='left';y+=RH}y+=16}
+  x.fillStyle='#6b717d';x.font=`13px ${ff}`;x.fillText('ygo-collection.github.io',28,H-16);
+  try{return await new Promise((res,rej)=>{try{cv.toBlob(b=>b?res(b):rej(),'image/png')}catch(e){rej(e)}})}catch(e){if(withImg)return whPng(D,F,false);throw e}}
+function aWH(el){const F=whF(),H=haveRows(),Wn=wantRows(),man=WH.man,dis=canWrite?'':' disabled',auto=Wn.filter(r=>r.auto);
+  el.innerHTML=`<p class="mut" style="margin-top:0">Wants sind Karten, die du suchst, Haves die, die du abgeben kannst. Wähle unten, was in der geteilten Liste stehen soll.</p>
+  <section class="card" style="margin-bottom:22px"><h3 style="margin-top:0">Teilen</h3><label>Titel<input id="wht" value="${esc((UI.wh||{}).t||'')}" placeholder="${esc(_t('Wants & Haves von *').replace('*',uname()))}"></label>
+  <div class="whf" style="display:flex;flex-wrap:wrap;gap:4px 18px;margin:10px 0"><label class="tgl"><input type="checkbox" data-whf="h"${F.h?' checked':''}><span>Haves</span></label><label class="tgl"><input type="checkbox" data-whf="w"${F.w?' checked':''}><span>Wants</span></label>${WHF.map(([k,n])=>`<label class="tgl"><input type="checkbox" data-whf="${k}"${F[k]?' checked':''}><span>${n}</span></label>`).join('')}</div>
+  <div class="row"><button type="button" class="pri" id="whlink">Link kopieren</button><button type="button" id="whimg">Als Bild speichern</button><button type="button" id="whtxt">Als Text kopieren</button><button type="button" id="whcm" title="Wants als Liste „Anzahl Name“ (englisch), z. B. für den Wants-Import von Cardmarket">Für Cardmarket kopieren</button><button type="button" id="whcsv">Als CSV exportieren</button>${navigator.share?'<button type="button" id="whnat">Teilen …</button>':''}<a class="btn ghost" id="whprev" href="#">Vorschau</a></div>
+  <p class="mut" style="margin:8px 0 0;font-size:14px">Der Link enthält die Liste selbst: Wer ihn öffnet, sieht sie ohne Anmeldung, aber nicht deine Sammlung. Spätere Änderungen erscheinen erst in einem neuen Link.</p></section>
+  <section><h3>Wants <span class="mut">(${Wn.reduce((a,r)=>a+r.n,0)})</span></h3><label class="tgl" style="margin-bottom:6px"><input type="checkbox" id="s-whfm2"${WH.fm?' checked':''}${dis}><span>Fehlkarten aus deinen Listen automatisch übernehmen</span></label>
+  ${WH.fm&&auto.length?`<table class="stack" style="margin-bottom:12px"><tbody>${auto.map(r=>`<tr><td>${cellName(r.e)}</td><td class="num">${r.n}×</td><td><span class="mut">Fehlt in</span> <a href="#ort-${esc(r.lid)}">${esc(LOCS.get(r.lid)?.name)}</a></td><td class="num">${esc(eur(r.u))}</td></tr>`).join('')}</tbody></table>`:''}
+  ${whTable('wants')}</section>
+  <section style="margin-top:26px"><h3>Haves <span class="mut">(${H.reduce((a,r)=>a+r.n,0)})</span></h3>${man?`<p class="mut" style="margin-top:0">Manuelle Liste, dieselbe wie unter „Tausch &amp; Verkauf“.</p>${whTable('haves')}`:`<p class="mut" style="margin-top:0">Automatisch aus „Tausch &amp; Verkauf“ (überzählige Karten). Für eine eigene Liste schalte unter <a href="#einstellungen" data-hl="#s-tman">Einstellungen</a> „Manuelle Erstellung“ ein.</p><table class="stack"><tbody>${H.map(r=>`<tr><td>${cellName(r.e)}</td><td class="num">${r.n}×</td><td class="num">${esc(eur(r.u))}</td></tr>`).join('')||'<tr><td class="mut">Keine überzähligen Karten.</td></tr>'}</tbody></table>`}</section>`;
+  whWire(el);
+  for(const c of el.querySelectorAll('[data-whf]'))c.onchange=()=>{UI.wh={...(UI.wh||{}),f:{...whF(),[c.dataset.whf]:c.checked?1:0}};saveUI()};
+  $('#wht').onchange=e=>{UI.wh={...(UI.wh||{}),t:e.target.value.trim()};saveUI()};
+  const fm=$('#s-whfm2');if(fm)fm.onchange=()=>{WH={...WH,fm:fm.checked};saveWH();aWH(el)};
+  $('#whlink').onclick=async()=>copyTxt(await whLink(),'Link kopiert');
+  $('#whtxt').onclick=()=>copyTxt(whText(whData(),whF()),'Text kopiert');
+  $('#whcm').onclick=()=>{const L=whOut(wantRows()).map(r=>`${r.q} ${r.en||r.name}`);if(!L.length){toast(_t('Keine Wants vorhanden'));return}copyTxt(L.join('\n'),'Wants kopiert')};
+  $('#whcsv').onclick=()=>{const F=whF(),R=[...(F.h?H:[]),...(F.w?Wn:[])];rowsCsv(R,'Wants & Haves')};
+  $('#whimg').onclick=async()=>{toast(_t('Bild wird erstellt …'));try{dlBlob(await whPng(whData(),whF()),_t('Wants & Haves')+' '+today()+'.png')}catch(e){toast(_t('Bild konnte nicht erstellt werden'))}};
+  const nat=$('#whnat');if(nat)nat.onclick=async()=>{const D=whData(),url=await whLink();try{let files;try{const b=await whPng(D,whF());const f=new File([b],'wants-haves.png',{type:'image/png'});if(navigator.canShare?.({files:[f]}))files=[f]}catch(e){}
+    await navigator.share({title:D.t,text:whText(D,whF()),url,...(files?{files}:{})})}catch(e){}};
+  $('#whprev').onclick=async e=>{e.preventDefault();location.hash=(await whLink()).split('#')[1]}}
+async function vShare(v,code){v.innerHTML='<p class="mut">Lädt …</p>';if(!CARDS.size)return;let o;try{o=await unb64z(code)}catch(e){v.innerHTML='<p class="mut">Dieser Link ist ungültig oder unvollständig.</p>';return}
+  const F={};for(const k of o.f||[])F[k]=1;const un=R=>R&&R.map(a=>Object.fromEntries(WHK.map((k,i)=>[k,a[i]])));const D={t:o.t,d:o.d,h:un(o.h),w:un(o.w)};
+  for(const r of [...(D.h||[]),...(D.w||[])]){const c=r.id&&card(r.id);if(c){if(!r.en)r.en=c.en}if(r.set&&!r.sn&&r.id){const p=prints(r.id).find(x=>x[0]===r.set);if(p)r.sn=SETS[p[2]]||''}r.q=+r.q||0;r.u=+r.u||0}
+  v.innerHTML=`<div class="row" style="margin-bottom:4px"><h2 style="margin:0">${esc(D.t)}</h2><span class="sp"></span><button type="button" id="shtxt">Als Text kopieren</button><button type="button" id="shimg">Als Bild speichern</button></div><p class="mut" style="margin:0"><span>Stand</span>: <span translate="no">${esc(D.d)}</span> · <span>Preise laut Cardmarket zum Zeitpunkt des Teilens</span></p>${whHtml(D,F)}
+  <p class="mut" style="margin-top:28px;font-size:14px">Geteilt mit YGO Collection. ${SESSION?'<a href="#uebersicht">Zur eigenen Sammlung</a>':''}</p>`;
+  $('#shtxt').onclick=()=>copyTxt(whText(D,F),'Text kopiert');$('#shimg').onclick=async()=>{try{dlBlob(await whPng(D,F),'Wants & Haves.png')}catch(e){toast(_t('Bild konnte nicht erstellt werden'))}}}
 /* Set-Fortschritt: alle Sets, frei sortier- und filterbar; je Karte alle Raritäten (vorhanden farbig, fehlend grau) */
 const slotK=c=>String(c||'').toUpperCase().replace(/-[A-Z]{0,2}(\d+[A-Z]?)$/,'-$1');
 function setOwn(){const code=new Set(),cr=new Set(),ids=new Set();for(const [lid] of LOCS)for(const e of locCards(lid)){if(!e.id||e.mi)continue;ids.add(mainId(e.id));if(e.s){const k=slotK(e.s);code.add(k);cr.add(k+'|'+(e.ra||''))}}return {code,cr,ids}}
@@ -783,7 +866,7 @@ async function aLog(el){el.innerHTML='<p class="mut">Lädt …</p>';const {data,
   el.innerHTML=D.length?`<table class="stack"><thead><tr><th>Wann</th><th>Wer</th><th>Liste</th><th>Änderung</th></tr></thead><tbody>${D.map(({value:v})=>`<tr><td>${esc(fmt(v.ts))}</td><td>${esc(v.u||'')}</td><td>${v.l?(LOCS.has(v.l)?`<a href="#ort-${esc(v.l)}">${esc(LOCS.get(v.l).name)}</a>`:esc(v.ln||'')):''}</td><td>${v.t?esc(v.t):(v.ch||[]).map(([d,n])=>`<span class="${d>0?'up':'dn'}">${d>0?'+':''}${d}</span> ${esc(n)}`).join('<br>')+(v.more?`<br><span class="mut">und ${v.more} weitere</span>`:'')}</td></tr>`).join('')}</tbody></table><p class="mut" style="font-size:14px">Die letzten 300 Änderungen.</p>`:'<p class="mut">Noch keine Änderungen protokolliert. Ab jetzt wird jede Änderung an Listen hier festgehalten.</p>'}
 /* ---------- Backup ---------- */
 async function backupDl(){const {data:L,error:e1}=await sb.from('locs').select('*');const {data:S}=await sb.from('settings').select('*').not('key','like','log-%');if(e1){toast('Backup fehlgeschlagen: '+e1.message);return}
-  save(new Blob([JSON.stringify({app:'ygo-collection',v:1,date:new Date().toISOString(),locs:L,settings:(S||[]).filter(x=>!/^log-/.test(x.key))},null,1)],{type:'application/json'}),'YGO-Backup '+today()+'.json');logAct('Backup heruntergeladen')}
+  dlBlob(new Blob([JSON.stringify({app:'ygo-collection',v:1,date:new Date().toISOString(),locs:L,settings:(S||[]).filter(x=>!/^log-/.test(x.key))},null,1)],{type:'application/json'}),'YGO-Backup '+today()+'.json');logAct('Backup heruntergeladen')}
 async function backupRestore(f){let j;try{j=JSON.parse(await f.text())}catch(e){toast('Keine gültige Backup-Datei');return}
   if(j.app!=='ygo-collection'||!Array.isArray(j.locs)){toast('Keine gültige Backup-Datei');return}
   if(!confirm(_t(`Backup vom ${fmtD(j.date)} mit ${j.locs.length} Listen wiederherstellen?`)+'\n\n'+_t('Listen aus dem Backup überschreiben die gleichnamigen (gleiche ID) in der App. Listen, die es nur in der App gibt, bleiben erhalten.')))return;
@@ -797,9 +880,10 @@ function vSettings(v){const A=ALRM(),T=TRD(),X=JSON.parse(localStorage.getItem('
   <section class="card"><h3>Konto &amp; Design</h3><div class="row"><span>Angemeldet als <b>${esc(uname())}</b></span></div><div class="row" style="margin-top:10px"><button type="button" id="s-acc">Konto &amp; Benutzername</button><button type="button" id="s-dsg">Design &amp; Farben</button>${ROLE==='owner'?'<a class="btn" href="#mitglieder">Mitglieder</a>':''}</div></section>
   <section class="card"><h3>Sammlung</h3><div class="row"><button type="button" id="s-kinds" class="rw">Tags verwalten</button><button type="button" id="s-adj" class="rw">Zustand &amp; Sprache, Standard-Sprache</button></div></section>
   ${OPTS.map(([g,L])=>`<section class="card"><h3>Anzeige: ${g}</h3>${L.map(([k,n])=>`<label class="tgl"><input type="checkbox" data-show="${k}"${SHOW(k)?' checked':''}><span>${n}</span></label>`).join('')}</section>`).join('')}
-  <section class="card"><h3>Preisalarm</h3><label>Hinweis ab einer Änderung von (%)<input type="number" id="s-ap" min="1" max="500" value="${A.p}"></label><label>Nur Karten ab einem Stückwert von (€)<input type="number" id="s-am" min="0" step="0.5" value="${A.min}"></label><label>Verglichen mit<select id="s-ar">${REFN.map((n,i)=>`<option value="${i}"${A.ref===i?' selected':''}>${n.replace('dem ','')}</option>`).join('')}</select></label></section>
-  <section class="card"><h3>Tausch &amp; Verkauf</h3><label>Pro Karte behalten (Decks zählen mit)<input type="number" id="s-tk" min="0" max="99" value="${T.keep}"></label><label>Erst ab Stückwert (€)<input type="number" id="s-tm" min="0" step="0.5" value="${T.min}"></label></section>
-  <section class="card"><h3>Formate &amp; Banlisten</h3><label>Standardformat für den Turnier-Check<select id="s-fd"${canWrite?'':' disabled'}>${Object.entries(FMTS).map(([k,x])=>`<option value="${k}"${k===defFmt()?' selected':''}>${x.n} – ${x.d}</option>`).join('')}</select></label><label>Genesys-Punktelimit (Standard)<input type="number" id="s-fc" min="0" step="1" value="${TCHK._cap??100}"${canWrite?'':' disabled'}></label><p class="mut" style="margin:0;font-size:14px">Gilt für Decks mit Turnier-/Competitive-Tag und alle Decks, in denen du den Turnier-Check einschaltest. Im Deck kannst du das Format jederzeit ändern. Banlisten und Genesys-Punkte werden jeden Morgen automatisch aktualisiert.</p></section>
+  <section class="card"><h3>Preisalarm</h3><label class="tgl"><input type="checkbox" id="s-aon"${ALON()?' checked':''}><span>Preisalarm aktiv</span></label><label>Hinweis ab einer Änderung von (%)<input type="number" id="s-ap" min="1" max="500" value="${A.p}"${ALON()?'':' disabled'}></label><label>Nur Karten ab einem Stückwert von (€)<input type="number" id="s-am" min="0" step="0.5" value="${A.min}"${ALON()?'':' disabled'}></label><label>Verglichen mit<select id="s-ar"${ALON()?'':' disabled'}>${REFN.map((n,i)=>`<option value="${i}"${A.ref===i?' selected':''}>${n.replace('dem ','')}</option>`).join('')}</select></label></section>
+  <section class="card"><h3>Tausch &amp; Verkauf</h3><label class="tgl"><input type="checkbox" id="s-ton"${TRON()?' checked':''}><span>Tausch &amp; Verkauf anzeigen</span></label><label class="tgl"><input type="checkbox" id="s-tman"${WH.man?' checked':''}${canWrite&&TRON()?'':' disabled'}><span>Manuelle Erstellung</span></label><label>Pro Karte behalten (Decks zählen mit)<input type="number" id="s-tk" min="0" max="99" value="${T.keep}"${TRON()&&!WH.man?'':' disabled'}></label><label>Erst ab Stückwert (€)<input type="number" id="s-tm" min="0" step="0.5" value="${T.min}"${TRON()&&!WH.man?'':' disabled'}></label></section>
+  <section class="card"><h3>Wants &amp; Haves</h3><label class="tgl"><input type="checkbox" id="s-whon"${WHON()?' checked':''}><span>Wants &amp; Haves anzeigen</span></label><label class="tgl"><input type="checkbox" id="s-whfm"${WH.fm?' checked':''}${canWrite&&WHON()?'':' disabled'}><span>Fehlkarten automatisch als Wants</span></label><p class="mut" style="margin:0;font-size:14px">Die Liste findest du unter <a href="#auswertung" data-at2="wh">Auswertungen</a>. Dort teilst du sie per Link, Bild, Text oder CSV.</p></section>
+  <section class="card"><h3>Formate &amp; Banlisten</h3><label>Standardformat für den Turnier-Check<select id="s-fd"${canWrite?'':' disabled'}><option value="none"${TCHK._d==='none'?' selected':''}>Keine – Turnier-Check nur in Decks, in denen du ihn selbst einschaltest</option>${Object.entries(FMTS).map(([k,x])=>`<option value="${k}"${TCHK._d!=='none'&&k===defFmt()?' selected':''}>${x.n} – ${x.d}</option>`).join('')}</select></label><label>Genesys-Punktelimit (Standard)<input type="number" id="s-fc" min="0" step="1" value="${TCHK._cap??100}"${canWrite?'':' disabled'}></label><p class="mut" style="margin:0;font-size:14px">Gilt für Decks mit Turnier-/Competitive-Tag und alle Decks, in denen du den Turnier-Check einschaltest. Im Deck kannst du das Format jederzeit ändern. Banlisten und Genesys-Punkte werden jeden Morgen automatisch aktualisiert.</p></section>
   <section class="card"><h3>Export</h3><label>Standard-Anteil vom Marktpreis bei PDF/Excel (%)<input type="number" id="s-xp" min="1" max="200" value="${X.pct||70}"></label></section>
   <section class="card"><h3>Daten</h3><p class="mut" style="margin-top:0;font-size:14px">Sichert alle Listen, Tags und Einstellungen in einer Datei. Lade ab und zu ein Backup herunter.</p><div class="row"><button type="button" id="s-bk">Backup herunterladen</button>${ROLE==='owner'?'<label class="btn" style="cursor:pointer">Backup wiederherstellen<input type="file" id="s-rs" accept=".json,application/json" style="display:none"></label>':''}<a class="btn ghost" href="#auswertung" id="s-log">Änderungsprotokoll</a></div></section>
   </div>`;
@@ -808,6 +892,9 @@ function vSettings(v){const A=ALRM(),T=TRD(),X=JSON.parse(localStorage.getItem('
   for(const c of v.querySelectorAll('[data-show]'))c.onchange=()=>{setShow(c.dataset.show,c.checked);updHeader()};
   const num=(id,f)=>{$(id).onchange=e=>{const n=parseFloat(String(e.target.value).replace(',','.'));if(!isNaN(n)){f(n);saveUI()}}};
   num('#s-ap',n=>UI.alarm={...ALRM(),p:Math.max(1,n)});num('#s-am',n=>UI.alarm={...ALRM(),min:Math.max(0,n)});$('#s-ar').onchange=e=>{UI.alarm={...ALRM(),ref:+e.target.value};saveUI()};
+  const tg=(id,f)=>{$(id).onchange=e=>{f(e.target.checked);vSettings(v)}};
+  tg('#s-aon',c=>{UI.alarm={...ALRM(),on:c};saveUI()});tg('#s-ton',c=>{UI.trade={...TRD(),on:c};saveUI()});tg('#s-whon',c=>{UI.wh={...(UI.wh||{}),on:c};saveUI()});
+  tg('#s-tman',c=>{WH={...WH,man:c};saveWH()});tg('#s-whfm',c=>{WH={...WH,fm:c};saveWH()});
   $('#s-fd').onchange=e=>setTc({_d:e.target.value});$('#s-fc').onchange=e=>setTc({_cap:Math.max(0,Math.round(+e.target.value||0))});
   num('#s-tk',n=>UI.trade={...TRD(),keep:Math.max(0,Math.round(n))});num('#s-tm',n=>UI.trade={...TRD(),min:Math.max(0,n)});
   $('#s-xp').onchange=e=>{const n=Math.max(1,Math.min(200,Math.round(+e.target.value||70)));localStorage.setItem('ygo-xopt',JSON.stringify({...JSON.parse(localStorage.getItem('ygo-xopt')||'{}'),pct:n}))}}
@@ -882,7 +969,7 @@ function accDlg(first){openDlg(`<h2>${first?'Wie möchtest du heißen?':'Konto'}
   async f=>{const {data,error}=await sb.auth.updateUser({data:{username:f.un.value.trim()}});if(error){toast('Fehler: '+error.message);return}if(data?.user)SESSION={...SESSION,user:data.user};setRole(ROLE);lastPres='';trackPres();toast('Benutzername gespeichert')});
   if(first)$('#dlgf').querySelector('button[value=x]').addEventListener('click',()=>localStorage.setItem('ygo-unskip','1'));
   if(!first){$('#pwc').onclick=()=>{$('#dlg').close();pwDlg()};$('#out').onclick=async()=>{await sb.auth.signOut();location.reload()}}}
-async function loadSettings(){const {data,error}=await sb.from('settings').select('*').not('key','like','log-%');SETTINGS_OK=!error;if(error)return;const ko=(data||[]).find(x=>x.key==='korder')?.value;if(Array.isArray(ko)){KORDER=ko;localStorage.setItem('ygo-korder',JSON.stringify(ko))}const kb=(data||[]).find(x=>x.key==='kbase')?.value;if(kb){KB=kb;localStorage.setItem('ygo-kbase',JSON.stringify(kb))}const k=(data||[]).find(x=>x.key==='kinds');setKinds(k?.value);ART=(data||[]).find(x=>x.key==='art')?.value||{};ALIAS=(data||[]).find(x=>x.key==='alias')?.value||{};TCHK=(data||[]).find(x=>x.key==='tcheck')?.value||{};FZ=null;CUST={};for(const x of data||[])if(/^ca-/.test(x.key)&&x.value?.img)CUST[x.key]=x.value;localStorage.setItem('ygo-cust',JSON.stringify(CUST));const rf=(data||[]).find(x=>x.key==='rarfix')?.value;if(rf){RARFIX=rf;localStorage.setItem('ygo-rarfix',JSON.stringify(rf));PCACHE.clear()}const am=(data||[]).find(x=>x.key==='artmap')?.value;if(am){ARTMAP=am;localStorage.setItem('ygo-artmap',JSON.stringify(am))}const aj=(data||[]).find(x=>x.key==='adj')?.value;if(aj){ADJ=mergeAdj(aj);localStorage.setItem('ygo-adj',JSON.stringify(ADJ))}applyUI();const h=route();setArt(h.startsWith('ort-')?h.slice(4):null)}
+async function loadSettings(){const {data,error}=await sb.from('settings').select('*').not('key','like','log-%');SETTINGS_OK=!error;if(error)return;const ko=(data||[]).find(x=>x.key==='korder')?.value;if(Array.isArray(ko)){KORDER=ko;localStorage.setItem('ygo-korder',JSON.stringify(ko))}const kb=(data||[]).find(x=>x.key==='kbase')?.value;if(kb){KB=kb;localStorage.setItem('ygo-kbase',JSON.stringify(kb))}const k=(data||[]).find(x=>x.key==='kinds');setKinds(k?.value);ART=(data||[]).find(x=>x.key==='art')?.value||{};ALIAS=(data||[]).find(x=>x.key==='alias')?.value||{};TCHK=(data||[]).find(x=>x.key==='tcheck')?.value||{};const wh=(data||[]).find(x=>x.key==='wh')?.value;if(wh){WH={man:false,fm:true,haves:[],wants:[],...wh};localStorage.setItem('ygo-wh',JSON.stringify(WH))}FZ=null;CUST={};for(const x of data||[])if(/^ca-/.test(x.key)&&x.value?.img)CUST[x.key]=x.value;localStorage.setItem('ygo-cust',JSON.stringify(CUST));const rf=(data||[]).find(x=>x.key==='rarfix')?.value;if(rf){RARFIX=rf;localStorage.setItem('ygo-rarfix',JSON.stringify(rf));PCACHE.clear()}const am=(data||[]).find(x=>x.key==='artmap')?.value;if(am){ARTMAP=am;localStorage.setItem('ygo-artmap',JSON.stringify(am))}const aj=(data||[]).find(x=>x.key==='adj')?.value;if(aj){ADJ=mergeAdj(aj);localStorage.setItem('ygo-adj',JSON.stringify(ADJ))}applyUI();const h=route();setArt(h.startsWith('ort-')?h.slice(4):null)}
 async function saveKinds(list){const {error}=await sb.from('settings').upsert({key:'kinds',value:list,upd:Date.now()});if(error){toast('Speichern fehlgeschlagen: '+error.message);return false}setKinds(list);rerender();return true}
 function adjDlg(){
   const row=(g,[k,n])=>`<tr><td><span class="cn">${g==='l'?flag(k):condB(k)}&nbsp; <span class="mut">${esc(n)}</span></span></td><td class="num"><input class="pr" type="number" step="1" min="-100" max="100" data-g="${g}" data-k="${k}" value="${ADJ[g]?.[k]??0}"${canWrite?'':' disabled'}> %</td></tr>`;
@@ -1110,12 +1197,16 @@ const TIPS={oc:'Sucht nicht nur in Listennamen, sondern auch in den Karten darin
   's:ban':'Markiert Karten mit ihrem Banlist-Status oder ihren Genesys-Punkten','s:dcheck':'Bietet in jedem Deck den Turnier-Check an (Format pro Deck wählbar)',
   's:ov-alarm':'Hinweis in der Übersicht, wenn sich Kartenpreise stark verändert haben','s:ov-invest':'Zeigt in der Übersicht Kaufpreis und Gewinn deiner Sammlung',
   's:ov-kinds':'Zeigt den Wert je Tag (Deck, Binder, Kiste …)','s:ov-lists':'Zeigt deine wertvollsten Listen','s:ov-top':'Zeigt deine wertvollsten Karten',
-  's:ov-moves':'Zeigt Karten mit den größten Preisänderungen','s:nav-suche':'Reiter „Kartensuche“ im Menü anzeigen','s:nav-aus':'Reiter „Auswertungen“ im Menü anzeigen','s:nav-hilfe':'Reiter „Hilfe“ im Menü anzeigen'};
+  's:ov-moves':'Zeigt Karten mit den größten Preisänderungen','s:nav-suche':'Reiter „Kartensuche“ im Menü anzeigen','s:nav-aus':'Reiter „Auswertungen“ im Menü anzeigen','s:nav-hilfe':'Reiter „Hilfe“ im Menü anzeigen',
+  's-aon':'Schaltet den Preisalarm komplett ein oder aus (Hinweise in Übersicht und Auswertungen)','s-ton':'Zeigt den Reiter „Tausch & Verkauf“ unter Auswertungen an oder blendet ihn ganz aus',
+  's-tman':'An: Die Tauschliste startet leer und du fügst Karten selbst hinzu. Aus: Überzählige Karten werden automatisch ermittelt',
+  's-whon':'Zeigt den Reiter „Wants & Haves“ unter Auswertungen an oder blendet ihn ganz aus','s-whfm':'Karten, die in deinen Listen als „Fehlt“ markiert sind, erscheinen automatisch bei den Wants','s-whfm2':'Karten, die in deinen Listen als „Fehlt“ markiert sind, erscheinen automatisch bei den Wants'};
 function tipBoxes(root){for(const i of (root.querySelectorAll?root:document).querySelectorAll('input[type=checkbox]')){const k=i.id||i.name||(i.dataset.show?'s:'+i.dataset.show:'');const t=TIPS[k]||TIPS['s:'+k];const l=i.closest('label')||i;
   if(i.dataset.tip)continue;i.dataset.tip=1;const tx=t||l.title||l.textContent.trim();if(tx){l.title=tx;i.title=tx}}}
 new MutationObserver(()=>tipBoxes(document)).observe(document.documentElement,{childList:true,subtree:true});
 
 /* Links zu den Einstellungen: Ziel-Einstellung anspringen und kurz aufleuchten lassen */
 let HL=null;document.addEventListener('click',e=>{const a=e.target.closest?.('a[data-hl]');if(a)HL=a.dataset.hl},true);
+document.addEventListener('click',e=>{const a=e.target.closest?.('a[data-at2]');if(a)AF.t=a.dataset.at2},true);
 function flashHL(){if(!HL)return;const sel=HL;HL=null;setTimeout(()=>{const els=[...document.querySelectorAll(sel)].map(x=>x.closest('label')||x);if(!els.length)return;
   els[0].scrollIntoView({behavior:'smooth',block:'center'});for(const x of els){x.classList.remove('hlp');void x.offsetWidth;x.classList.add('hlp');setTimeout(()=>x.classList.remove('hlp'),4200)}},120)}
