@@ -240,6 +240,7 @@ function verOpts(id){const rs=prints(id);return [{i:'',t:`Günstigste Version ·
 function verSel(e){const rs=prints(e.id);if(!rs.length)return '<span class="mut">Keine Set-Daten</span>';const o=verOpts(e.id);
   const cur=o.find(x=>x.i!==''&&rs[+x.i][0]===e.s&&rs[+x.i][1]===e.ra)||o[0];
   return `<div class="ac vac"><input class="ver" data-vs value="${esc(cur.t)}" title="${esc(cur.t)}" placeholder="Setname, Set-Kürzel oder Rarität…" autocomplete="off" aria-label="Version"><ul class="hide"></ul></div>`}
+const _t=x=>window.I18N?I18N.tr(x):x;
 const BANN=['Verboten','Limitiert (1)','Semi-limitiert (2)'];
 const banB=c=>{if(!c||!SHOW('ban'))return '';const f=viewFmt(),F=FMTS[f]||FMTS.tcg;
   if(F.g){const pt=gPts(c.id,f),bad=noGen(c);return bad?`<span class="ban b0" title="${F.n}: Link- und Pendelmonster nicht erlaubt">✕</span>`:pt?`<span class="ban gp" title="${F.n}: ${pt} Punkte">${pt}</span>`:''}
@@ -293,7 +294,7 @@ let ART={},ALIAS={},FZ=null;
 const fz=()=>FZ||(FZ=YGOImport.make([...CARDS.values()].map(c=>[c.id,c.en,c.de]),ALIAS));
 async function saveAlias(add){const keys=Object.keys(add);if(!keys.length)return;const next={...ALIAS,...add};
   const {error}=await sb.from('settings').upsert({key:'alias',value:next,upd:Date.now()});if(!error){ALIAS=next;FZ=null}}
-const optLabel=id=>{const c=card(id);return c?`${c.en}${c.de&&c.de!==c.en?' / '+c.de:''} · ${eur(mkt(id))}`:'?'};
+const optLabel=id=>{const c=card(id);return c?`${c.en}${lname(c)!==c.en?' / '+lname(c):''} · ${eur(mkt(id))}`:'?'};
 const OFFICE='.xlsx,.xlsm,.xltx,.xltm,.xls,.xlsb,.xlt,.csv,.docx,.docm,.dotx,.dotm,.doc,.dot,.rtf,.txt,.pptx,.pptm,.potx,.ppsx,.ppt,.pps';
 let XLSXLIB=null,PDFJS=null;
 async function readPdf(buf){if(!PDFJS){PDFJS=await import(new URL('vendor/pdfjs/pdf.min.mjs',location.href).href);PDFJS.GlobalWorkerOptions.workerSrc=new URL('vendor/pdfjs/pdf.worker.min.mjs',location.href).href}
@@ -520,7 +521,7 @@ function vsShow(){const inp=VS.inp;if(!inp)return;const ul=inp.nextElementSiblin
   ul.innerHTML=VS.res.map((o,j)=>`<li data-j="${j}" class="${j===VS.sel?'on':''}">${thumbImg(o.a)}<span>${o.ra?rarBadge(o.ra):''}${esc(o.t)}</span>${o.p&&canWrite?`<button type="button" class="vfix ghost sm" data-fix="${o.p}" title="Rarität dieser Version korrigieren">✎</button>`:''}</li>`).join('');ul.querySelector('li.on')?.scrollIntoView({block:'nearest'})}
 function vsFilter(){const inp=VS.inp,tr=inp.closest('tr[data-i]'),e=locCards(curLoc)[+tr.dataset.i];if(!e)return;const all=verOpts(e.id);
   const q=inp.value===inp.dataset.o?'':norm(inp.value),tk=q.split(' ').filter(Boolean);VS.res=tk.length?all.filter(o=>{const w=o.k.split(' ');return tk.every(t=>w.some(x=>x.startsWith(t)))}):all;VS.sel=0;vsShow()}
-async function rarFix(o){const pid=+o.p;if(!pid)return;const v=prompt('Rarität dieser Cardmarket-Version (gilt für alle Nutzer), z. B. „Ultra Rare (Overframe)“. Leer = zurücksetzen.',o.ra||'');if(v===null)return;const n=v.trim();
+async function rarFix(o){const pid=+o.p;if(!pid)return;const v=prompt(_t('Rarität dieser Cardmarket-Version (gilt für alle Nutzer), z. B. „Ultra Rare (Overframe)“. Leer = zurücksetzen.'),o.ra||'');if(v===null)return;const n=v.trim();
   if(n)RARFIX[pid]=n;else delete RARFIX[pid];localStorage.setItem('ygo-rarfix',JSON.stringify(RARFIX));PCACHE.clear();
   for(const [lid] of LOCS)if(locCards(lid).some(e=>+e.pid===pid))editCards(lid,cs=>{for(const e of cs)if(+e.pid===pid){const r=prints(e.id).find(r=>r[3]===pid);if(r)e.ra=r[1]}});
   if(SETTINGS_OK!==false){const {error}=await sb.from('settings').upsert({key:'rarfix',value:RARFIX,upd:Date.now()});if(error)toast('Nur auf diesem Gerät gespeichert')}
@@ -568,7 +569,7 @@ function artDlg(i){const x=locCards(curLoc)[i];if(!x?.id)return;const L=artsOf(x
       if(wasNew){LASTADD.n={...LASTADD.n};if(t.art)LASTADD.n.art=t.art;else delete LASTADD.n.art}});drawLoc(true)};
   const choose=a=>{$('#dlg').close();apply(a,+x.q||0)};
   for(const bb of document.querySelectorAll('#dlgf [data-art]'))bb.onclick=()=>choose(AN(bb.dataset.art));
-  for(const bb of document.querySelectorAll('#dlgf [data-del]'))bb.onclick=async()=>{const k=bb.dataset.del;if(!confirm('Eigenes Artwork löschen?'))return;delete CUST[k];localStorage.setItem('ygo-cust',JSON.stringify(CUST));
+  for(const bb of document.querySelectorAll('#dlgf [data-del]'))bb.onclick=async()=>{const k=bb.dataset.del;if(!confirm(_t('Eigenes Artwork löschen?')))return;delete CUST[k];localStorage.setItem('ygo-cust',JSON.stringify(CUST));
     for(const [c,v] of Object.entries(ARTMAP))if(v===k)delete ARTMAP[c];saveArtmap();if(SETTINGS_OK!==false)await sb.from('settings').delete().eq('key',k);$('#dlg').close();drawLoc(true);toast('Artwork gelöscht')};
   $('#artfile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const img=await shrinkImg(f);const k='ca-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
     CUST[k]={id:main,img};localStorage.setItem('ygo-cust',JSON.stringify(CUST));
@@ -671,7 +672,7 @@ function againPop(name,q,more){let el=$('#again');clearTimeout(againPop.t);if(!n
   draw(q);place();arm()}
 window.addEventListener('hashchange',()=>againPop());
 function autocomplete(inp,ul,pick,xtra){
-  let res=[],sel=0;const show=()=>{ul.classList.toggle('hide',!res.length);ul.innerHTML=res.map((c,i)=>c.kind==='p'?`<li data-i="${i}" class="${i===sel?'on':''}"><span class="pico">📦</span><span>${esc(c.p[1])}<small class="mut" style="display:block;font-size:13px">Produkt · ${esc(c.p[2])}</small></span><span class="num eur">${c.p[3]!=null?esc(eur(c.p[3])):'kein Preis'}</span></li>`:c.kind==='z'?`<li data-i="${i}" class="${i===sel?'on':''}"><span class="pico">＋</span><span>„${esc(c.n)}“ als Zubehör hinzufügen<small class="mut" style="display:block;font-size:13px">z. B. Playmat, Sleeves, Deckbox, Münzen, Würfel – Preis trägst du selbst ein</small></span></li>`:`<li data-i="${i}" data-cid="${+c.id}" class="${i===sel?'on':''}${c.alt?' altr':''}">${thumbImg(c.art||c.id)}<i class="fr fr-${esc(c.f)}"></i><span>${banB(card(c.id))}${esc(c.en)}${c.alt?`<small class="mut" style="display:block;font-size:13px">Alternatives Artwork${c.alt>1||c.altn>2?' '+c.alt:''}</small>`:c.de?`<small class="mut" style="display:block;font-size:13px">${esc(c.de)}</small>`:''}</span><span class="num eur">${esc(eur(mkt(c.id)))}</span></li>`).join('')};
+  let res=[],sel=0;const show=()=>{ul.classList.toggle('hide',!res.length);ul.innerHTML=res.map((c,i)=>c.kind==='p'?`<li data-i="${i}" class="${i===sel?'on':''}"><span class="pico">📦</span><span>${esc(c.p[1])}<small class="mut" style="display:block;font-size:13px">Produkt · ${esc(c.p[2])}</small></span><span class="num eur">${c.p[3]!=null?esc(eur(c.p[3])):'kein Preis'}</span></li>`:c.kind==='z'?`<li data-i="${i}" class="${i===sel?'on':''}"><span class="pico">＋</span><span>„${esc(c.n)}“ als Zubehör hinzufügen<small class="mut" style="display:block;font-size:13px">z. B. Playmat, Sleeves, Deckbox, Münzen, Würfel – Preis trägst du selbst ein</small></span></li>`:`<li data-i="${i}" data-cid="${+c.id}" class="${i===sel?'on':''}${c.alt?' altr':''}">${thumbImg(c.art||c.id)}<i class="fr fr-${esc(c.f)}"></i><span>${banB(card(c.id))}<span translate="no">${esc(lname(card(c.id)||c))}</span>${c.alt?`<small class="mut" style="display:block;font-size:13px">Alternatives Artwork${c.alt>1||c.altn>2?' '+c.alt:''}</small>`:lname(card(c.id)||c)!==c.en?`<small class="mut" style="display:block;font-size:13px" translate="no">${esc(c.en)}</small>`:''}</span><span class="num eur">${esc(eur(mkt(c.id)))}</span></li>`).join('')};
   inp.oninput=()=>{res=search(inp.value);if(xtra){const v=inp.value.trim();res=[...res,...psearch(v).map(p=>({kind:'p',p}))];if(v.length>=2)res.push({kind:'z',n:v})}sel=0;show()};
   inp.onkeydown=e=>{if(e.key==='ArrowDown'){sel=Math.min(sel+1,res.length-1);show();e.preventDefault()}else if(e.key==='ArrowUp'){sel=Math.max(sel-1,0);show();e.preventDefault()}else if(e.key==='Enter'&&res[sel]){e.preventDefault();pick(res[sel]);inp.value='';res=[];show()}else if(e.key==='Escape'){res=[];show()}};
   ul.onmousedown=e=>{const li=e.target.closest('li');if(li){e.preventDefault();pick(res[+li.dataset.i]);inp.value='';res=[];show();inp.focus()}};
@@ -755,7 +756,7 @@ function aSets(el){const O=setOwn();AF.ss=AF.ss||'date';AF.sf=AF.sf??'';
   L.sort(cmp);if(AF.ss.endsWith('-'))L.reverse();
   const yr=x=>SDATE[x.si]?fmtD(SDATE[x.si]):'';
   el.innerHTML=`<div class="row" style="margin-bottom:10px;flex-wrap:wrap"><input id="ssq" placeholder="Set suchen…" value="${esc(AF.sq||'')}" style="flex:1 1 200px"><select id="ssf" style="flex:0 1 230px">${SFILT.map(([k,n])=>`<option value="${k}"${k===f?' selected':''}>${n}</option>`).join('')}</select><select id="sss" style="flex:0 1 250px">${SORTS.map(([k,n])=>`<option value="${k}"${k===AF.ss?' selected':''}>${n}</option>`).join('')}</select><label class="row" style="gap:6px;flex:0 0 auto"><input type="checkbox" id="sany"${AF.any?' checked':''}> jede Version der Karte zählt</label></div>
-  <p class="mut" style="margin-top:0;font-size:14px">${AF.any?'Eine Karte zählt als vorhanden, wenn du sie in irgendeiner Version hast.':'Eine Karte zählt als vorhanden, wenn du genau diesen Set-Code eingetragen hast.'} Raritäten-Symbole: farbig = vorhanden, grau = fehlt. ${L.length} von ${S.length} Sets.</p>
+  <p class="mut" style="margin-top:0;font-size:14px"><span>${AF.any?'Eine Karte zählt als vorhanden, wenn du sie in irgendeiner Version hast.':'Eine Karte zählt als vorhanden, wenn du genau diesen Set-Code eingetragen hast.'}</span> <span>Raritäten-Symbole: farbig = vorhanden, grau = fehlt.</span> <span>${L.length} von ${S.length} Sets.</span></p>
   ${L.slice(0,AF.slim||150).map(x=>`<details class="setp" data-si="${x.si}"><summary><span>${esc(SETS[x.si])}<small class="mut"> · ${esc((x.list[0]?.code||'').split('-')[0])}${yr(x)?' · '+esc(yr(x)):''}</small></span><span class="pbar"><i style="width:${(x.n/x.t*100).toFixed(1)}%"></i></span><span class="num">${x.n}/${x.t} · ${Math.floor(x.n/x.t*100)} %${x.rt>x.t?`<small class="mut" style="display:block">Raritäten ${x.rn}/${x.rt}</small>`:''}</span></summary><div class="setl"></div></details>`).join('')||'<p class="mut">Keine Sets gefunden.</p>'}
   ${L.length>(AF.slim||150)?`<p><button type="button" id="smore">Weitere ${Math.min(150,L.length-(AF.slim||150))} Sets anzeigen</button></p>`:''}`;
   const re=()=>{const p=$('#ssq').selectionStart,foc=document.activeElement?.id==='ssq';aSets(el);if(foc){const i=$('#ssq');i.focus();i.setSelectionRange(p,p)}};
@@ -785,7 +786,7 @@ async function backupDl(){const {data:L,error:e1}=await sb.from('locs').select('
   save(new Blob([JSON.stringify({app:'ygo-collection',v:1,date:new Date().toISOString(),locs:L,settings:(S||[]).filter(x=>!/^log-/.test(x.key))},null,1)],{type:'application/json'}),'YGO-Backup '+today()+'.json');logAct('Backup heruntergeladen')}
 async function backupRestore(f){let j;try{j=JSON.parse(await f.text())}catch(e){toast('Keine gültige Backup-Datei');return}
   if(j.app!=='ygo-collection'||!Array.isArray(j.locs)){toast('Keine gültige Backup-Datei');return}
-  if(!confirm(`Backup vom ${fmtD(j.date)} mit ${j.locs.length} Listen wiederherstellen?\n\nListen aus dem Backup überschreiben die gleichnamigen (gleiche ID) in der App. Listen, die es nur in der App gibt, bleiben erhalten.`))return;
+  if(!confirm(_t(`Backup vom ${fmtD(j.date)} mit ${j.locs.length} Listen wiederherstellen?`)+'\n\n'+_t('Listen aus dem Backup überschreiben die gleichnamigen (gleiche ID) in der App. Listen, die es nur in der App gibt, bleiben erhalten.')))return;
   const {error}=await sb.from('locs').upsert(j.locs);if(error){toast('Fehler: '+error.message);return}
   if(Array.isArray(j.settings)&&j.settings.length)await sb.from('settings').upsert(j.settings.filter(x=>!/^log-/.test(x.key)));
   for(const l of j.locs)LOCS.set(l.id,l);pend.clear();await loadSettings();logAct(`Backup vom ${fmtD(j.date)} wiederhergestellt (${j.locs.length} Listen)`);render();updHeader();toast('Backup wiederhergestellt')}
@@ -980,8 +981,8 @@ render();
 if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 /* Preisübersicht eines Decks/Ortes als PDF (jsPDF, lazy geladen) und Excel (eigener kleiner XLSX-Schreiber) */
 (function(){
-const GN={m:'Monster',S:'Zauber',T:'Fallen',f:'Fusion',s:'Synchro',x:'XYZ',l:'Link',D:'Side Deck',P:'Produkte',Z:'Zubehör',o:'Sonstiges'};
-const SEC={main:'Main Deck',extra:'Extra Deck',side:'Side Deck',rest:'Produkte & Zubehör',rest2:'Sonstiges'};
+const GN={m:_t('Monster'),S:_t('Zauber'),T:_t('Fallen'),f:'Fusion',s:'Synchro',x:'XYZ',l:'Link',D:_t('Side Deck'),P:_t('Produkte'),Z:_t('Zubehör'),o:_t('Sonstiges')};
+const SEC={main:'Main Deck',extra:'Extra Deck',side:_t('Side Deck'),rest:_t('Produkte & Zubehör'),rest2:_t('Sonstiges')};
 const r2=v=>Math.round((v||0)*100)/100;
 const fname=s=>(String(s).replace(/[\\/:*?"<>|]+/g,'_').trim()||'deck');
 
@@ -1016,18 +1017,18 @@ const colL=i=>{let s='';i++;while(i){const m=(i-1)%26;s=String.fromCharCode(65+m
 
 function toXlsx(D){
   // styles: 0 normal, 1 bold, 2 €, 3 bold €, 4 header, 5 title, 6 section, 7 percent-int, 8 muted
-  const H=['Anzahl','Karte (EN)','Deutscher Name','Bereich','Kategorie','Set-Code','Rarität','Set','Version','Sprache','Notizen','Zustand','Cardmarket €/Stk','Eigener Preis',(D.pct!==100?D.pct+' % ':'')+'Preis €/Stk','Summe €','Passcode'];
+  const H=[_t('Anzahl'),_t('Karte (EN)'),_t('Deutscher Name'),_t('Bereich'),_t('Kategorie'),_t('Set-Code'),_t('Rarität'),'Set',_t('Version'),_t('Sprache'),_t('Notizen'),_t('Zustand'),_t('Cardmarket €/Stk'),_t('Eigener Preis'),(D.pct!==100?D.pct+' % ':'')+_t('Preis €/Stk'),_t('Summe €'),_t('Passcode')];
   const W=[8,34,30,11,11,13,26,34,11,22,28,18,15,12,12,12,11];
   const rows=[];const cell=(v,s=0)=>({v,s});
   rows.push([cell(D.title,5)]);
   rows.push([cell('Tag: '+D.kind+'   ·   Erstellt am '+D.date+'   ·   Preise: Cardmarket, Stand '+D.stand,8)]);
-  rows.push([cell('Karten gesamt',1),cell(D.n,1),cell(''),cell(D.pct!==100?`Wert (${D.pct} % vom Marktpreis)`:'Gesamtwert',1),cell(D.tot,3)]);if(D.pct!==100)rows.push([cell(''),cell(''),cell(''),cell('Marktwert (100 %)'),cell(D.mtot,2)]);
+  rows.push([cell(_t('Karten gesamt'),1),cell(D.n,1),cell(''),cell(D.pct!==100?_t(`Wert (${D.pct} % vom Marktpreis)`):_t('Gesamtwert'),1),cell(D.tot,3)]);if(D.pct!==100)rows.push([cell(''),cell(''),cell(''),cell('Marktwert (100 %)'),cell(D.mtot,2)]);
   for(const [k,v] of Object.entries(D.bySec))rows.push([cell(k),cell(v.q),cell(''),cell('Wert'),cell(r2(v.v),2)]);
   rows.push([]);const hdr=rows.length+1;
   rows.push(H.map(h=>cell(h,4)));
   for(const x of D.rows)rows.push([cell(x.q),cell(x.en),cell(x.de),cell(x.sec),cell(x.grp),cell(x.code),cell(x.rar),cell(x.set),cell(x.ver),cell(x.lang),cell(x.note),cell(x.cond),cell(x.base,2),cell(x.own?'ja':''),cell(x.u,2),cell(x.sum,2),cell(x.pass)]);
   const last=rows.length;
-  rows.push([cell(D.n,1),cell('Summe',1),...Array(13).fill(cell('')),{f:`SUM(P${hdr+1}:P${last})`,v:D.tot,s:3}]);
+  rows.push([cell(D.n,1),cell(_t('Summe'),1),...Array(13).fill(cell('')),{f:`SUM(P${hdr+1}:P${last})`,v:D.tot,s:3}]);
   const sd=rows.map((r,ri)=>`<row r="${ri+1}">${r.map((c,ci)=>{const ref=colL(ci)+(ri+1);if(c.f)return `<c r="${ref}" s="${c.s}"><f>${c.f}</f><v>${c.v}</v></c>`;if(c.v===''||c.v==null)return c.s?`<c r="${ref}" s="${c.s}"/>`:'';
     return typeof c.v==='number'?`<c r="${ref}" s="${c.s}"><v>${c.v}</v></c>`:`<c r="${ref}" s="${c.s}" t="inlineStr"><is><t xml:space="preserve">${xe(c.v)}</t></is></c>`}).join('')}</row>`).join('');
   const sheet=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="${hdr}" topLeftCell="A${hdr+1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${W.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${sd}</sheetData><autoFilter ref="A${hdr}:${colL(H.length-1)}${last}"/></worksheet>`;
@@ -1057,37 +1058,37 @@ async function toPdf(D){
   const J=await getPdf(),doc=new J({orientation:'landscape',unit:'mm',format:'a4'}),Wd=doc.internal.pageSize.getWidth();
   doc.setFont('helvetica','bold');doc.setFontSize(18);doc.text(pt(D.title),14,16);
   doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(100);
-  doc.text(pt(`${D.kind}  ·  Erstellt am ${D.date}  ·  Preise: Cardmarket, Stand ${D.stand}`),14,22.5);
+  doc.text(pt(`${_t(D.kind)}  ·  ${_t('Erstellt am *').replace('*',D.date)}  ·  ${_t('Preise: Cardmarket, Stand *').replace('*',D.stand)}`),14,22.5);
   doc.setTextColor(0);doc.setFontSize(11);
-  const secTxt=Object.entries(D.bySec).map(([k,v])=>`${k}: ${v.q} Karten, ${eur(v.v)}`).join('   ·   ');
-  doc.setFont('helvetica','bold');doc.text(pt(D.pct!==100?`${D.n} Karten  ·  Wert ${eur(D.tot)} (${D.pct} % vom Marktwert ${eur(D.mtot)})`:`${D.n} Karten  ·  Gesamtwert ${eur(D.tot)}`),14,30);
+  const secTxt=Object.entries(D.bySec).map(([k,v])=>_t(`${k}: ${v.q} Karten, ${eur(v.v)}`)).join('   ·   ');
+  doc.setFont('helvetica','bold');doc.text(pt(D.pct!==100?_t(`${D.n} Karten  ·  Wert ${eur(D.tot)} (${D.pct} % vom Marktwert ${eur(D.mtot)})`):_t(`${D.n} Karten  ·  Gesamtwert ${eur(D.tot)}`)),14,30);
   doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.text(pt(secTxt),14,35.5);
   const body=[];let sec='',grp='';
   for(const x of D.rows){
-    if(x.sec!==sec){sec=x.sec;grp='';const s=D.bySec[sec];body.push([{content:pt(`${sec}  (${s.q} Karten · ${eur(s.v)})`),colSpan:10,styles:{halign:'left',fontStyle:'bold',fontSize:10.5,fillColor:[236,230,246],textColor:[40,20,80]}}])}
-    if(x.grp!==grp&&!['Sonstiges','Side Deck'].includes(x.sec)){grp=x.grp;const g=D.rows.filter(r=>r.sec===sec&&r.grp===grp);body.push([{content:pt(`${grp.toUpperCase()}  (${g.reduce((a,r)=>a+r.q,0)})`),colSpan:10,styles:{halign:'left',fontStyle:'bold',fontSize:8,textColor:[110,110,110]}}])}
+    if(x.sec!==sec){sec=x.sec;grp='';const s=D.bySec[sec];body.push([{content:pt(_t(`${sec}  (${s.q} Karten · ${eur(s.v)})`)),colSpan:10,styles:{halign:'left',fontStyle:'bold',fontSize:10.5,fillColor:[236,230,246],textColor:[40,20,80]}}])}
+    if(x.grp!==grp&&![_t('Sonstiges'),_t('Side Deck')].includes(x.sec)){grp=x.grp;const g=D.rows.filter(r=>r.sec===sec&&r.grp===grp);body.push([{content:pt(`${grp.toUpperCase()}  (${g.reduce((a,r)=>a+r.q,0)})`),colSpan:10,styles:{halign:'left',fontStyle:'bold',fontSize:8,textColor:[110,110,110]}}])}
     body.push([x.q,pt(x.en)+(x.de?'\n'+pt(x.de):''),pt(x.code||(x.ver==='günstigste'?'günstigste':'')),pt(x.rar),pt(x.lang),pt(x.note),{content:x.condK,_c:x.condK},x.base?eu(x.base):'',eu(x.u),eu(x.sum)]);
   }
-  doc.autoTable({startY:40,head:[['Anz.','Karte','Set-Code','Rarität','Sprache','Notizen','Zustand','CM €/Stk',D.pct!==100?D.pct+' % €/Stk':'€/Stk','Summe']],body,
-    foot:[[{content:String(D.n),styles:{halign:'center'}},{content:D.pct!==100?`Wert (${D.pct} % vom Marktpreis)`:'Gesamtwert',colSpan:8},{content:eu(D.tot),styles:{halign:'right'}}]],showFoot:'lastPage',
+  doc.autoTable({startY:40,head:[[_t('Anz.'),_t('Karte'),_t('Set-Code'),_t('Rarität'),_t('Sprache'),_t('Notizen'),_t('Zustand'),'CM €/Stk',D.pct!==100?D.pct+' % €/Stk':'€/Stk',_t('Summe')]],body,
+    foot:[[{content:String(D.n),styles:{halign:'center'}},{content:D.pct!==100?_t(`Wert (${D.pct} % vom Marktpreis)`):_t('Gesamtwert'),colSpan:8},{content:eu(D.tot),styles:{halign:'right'}}]],showFoot:'lastPage',
     theme:'grid',styles:{font:'helvetica',fontSize:8.5,cellPadding:1.6,lineColor:[220,220,225],lineWidth:.1,valign:'middle'},
     headStyles:{fillColor:[75,44,131],textColor:255,fontStyle:'bold'},footStyles:{fillColor:[75,44,131],textColor:255,fontStyle:'bold'},
     columnStyles:{0:{halign:'center',cellWidth:11},1:{cellWidth:66},2:{cellWidth:24},3:{cellWidth:36},4:{cellWidth:24},5:{cellWidth:30,fontSize:7.5},6:{halign:'center',cellWidth:16},7:{halign:'right',cellWidth:19},8:{halign:'right',cellWidth:19},9:{halign:'right',fontStyle:'bold'}},
     didParseCell:h=>{const k=h.cell.raw&&h.cell.raw._c;if(h.section==='body'&&k&&CC[k]){h.cell.styles.fillColor=CC[k];h.cell.styles.textColor=255;h.cell.styles.fontStyle='bold'}},
-    didDrawPage:()=>{const n=doc.internal.getNumberOfPages();doc.setFontSize(8);doc.setTextColor(140);doc.text(pt('YGO-Collection · '+D.l.name),14,doc.internal.pageSize.getHeight()-7);doc.text('Seite '+n,Wd-14,doc.internal.pageSize.getHeight()-7,{align:'right'});doc.setTextColor(0)}});
+    didDrawPage:()=>{const n=doc.internal.getNumberOfPages();doc.setFontSize(8);doc.setTextColor(140);doc.text(pt('YGO-Collection · '+D.l.name),14,doc.internal.pageSize.getHeight()-7);doc.text(_t('Seite ')+n,Wd-14,doc.internal.pageSize.getHeight()-7,{align:'right'});doc.setTextColor(0)}});
   return doc.output('blob')}
 
 function save(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
 window.priceExport=(id,kind)=>{const l=LOCS.get(id);if(!l)return;const P=JSON.parse(localStorage.getItem('ygo-xopt')||'{}');
   openDlg(`<h2>${kind==='pdf'?'PDF':'Excel'}-Export: ${esc(l.name)}</h2>
-  <label>Titel<input name="title" value="${esc('Preisübersicht: '+l.name)}"></label>
+  <label>Titel<input name="title" value="${esc(_t('Preisübersicht: *').replace('*',l.name))}"></label>
   <label>Anteil vom Marktpreis in %<input name="pct" type="number" min="1" max="200" step="1" value="${P.pct??70}" style="max-width:140px"></label>
   <p class="mut" style="margin:-6px 0 0;font-size:13px">Standard 70 %: Jeder Kartenpreis wird mit diesem Anteil angesetzt, der Marktwert (100 %) steht zusätzlich im Kopf.</p>
   <label class="row" style="gap:8px"><input type="checkbox" name="adj" style="width:auto"${P.adj===false?'':' checked'}>Abschläge für Zustand und Sprache einrechnen</label>
   <label class="row" style="gap:8px"><input type="checkbox" name="own" style="width:auto"${P.own===false?'':' checked'}>Eigene Preise unverändert übernehmen</label>
   <div class="row"><span class="sp"></span><button value="x" formnovalidate>Abbrechen</button><button class="pri" value="ok">Exportieren</button></div>`,f=>{
     const o={pct:Math.max(1,Math.min(200,Math.round(+f.pct.value||70))),adj:f.adj.checked,own:f.own.checked};localStorage.setItem('ygo-xopt',JSON.stringify(o));runExport(id,kind,{...o,title:f.title.value.trim()})})};
-async function runExport(id,kind,o){const D=reportData(id,o),base='Preisübersicht '+fname(D.l.name)+' '+today();
+async function runExport(id,kind,o){const D=reportData(id,o),base=_t('Preisübersicht ')+fname(D.l.name)+' '+today();
   try{if(kind==='pdf'){toast('PDF wird erstellt…');save(await toPdf(D),base+'.pdf');toast('PDF gespeichert')}else{save(toXlsx(D),base+'.xlsx');toast('Excel-Datei gespeichert')}}
   catch(err){console.error(err);toast('Export fehlgeschlagen: '+err.message)}};
 window._reportData=reportData;window._toXlsx=toXlsx;

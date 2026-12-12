@@ -21,6 +21,20 @@ def get(url):
 YGO = 'https://db.ygoprodeck.com/api/v7/cardinfo.php'
 CM = 'https://downloads.s3.cardmarket.com/productCatalog/'
 en = get(YGO)['data']; time.sleep(1)
+# Fehlende Drucke ergaenzen (scripts/extra_prints.json), bevor Sets und Cardmarket-Zuordnung berechnet werden
+try:
+    XP = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'extra_prints.json')))
+    byname = {c['name']: c for c in en}
+    for sn, lst in XP.items():
+        if sn.startswith('_'): continue
+        for code, name, rar in lst:
+            c = byname.get(name)
+            if not c: print('extra_prints: unbekannte Karte', name, file=sys.stderr); continue
+            cs = c.setdefault('card_sets', []) or []
+            c['card_sets'] = cs
+            if not any(x['set_code'] == code and x['set_rarity'] == rar and html.unescape(x['set_name']) == sn for x in cs):
+                cs.append({'set_name': sn, 'set_code': code, 'set_rarity': rar, 'set_rarity_code': '', 'set_price': '0'})
+except FileNotFoundError: pass
 LOC = {}  # weitere Sprachen fuer Kartennamen und -texte (YGOPRODeck liefert de, fr, it, pt)
 for lg in ('de', 'fr', 'it', 'pt'):
     try: LOC[lg] = get(YGO + '?language=' + lg)['data']

@@ -1,0 +1,16 @@
+{
+  "_info": "Drucke, die in YGOPRODeck fehlen, aber laut Konami/Cardmarket existieren. Set-Name: [[Set-Code, Kartenname (EN), Rarität], ...]",
+  "Legendary Collection": [
+    ["LC01-EN001", "Obelisk the Tormentor", "Ultra Rare"],
+    ["LC01-EN002", "Slifer the Sky Dragon", "Ultra Rare"],
+    ["LC01-EN003", "The Winged Dragon of Ra", "Ultra Rare"]
+  ],
+  "Legendary Collection: 25th Anniversary Edition": [
+    ["LC01-EN001", "Obelisk the Tormentor", "Ultra Rare"], ["LC01-EN001", "Obelisk the Tormentor", "Quarter Century Secret Rare"],
+    ["LC01-EN002", "Slifer the Sky Dragon", "Ultra Rare"], ["LC01-EN002", "Slifer the Sky Dragon", "Quarter Century Secret Rare"],
+    ["LC01-EN003", "The Winged Dragon of Ra", "Ultra Rare"], ["LC01-EN003", "The Winged Dragon of Ra", "Quarter Century Secret Rare"],
+    ["LC01-EN004", "Blue-Eyes White Dragon", "Ultra Rare"], ["LC01-EN004", "Blue-Eyes White Dragon", "Quarter Century Secret Rare"],
+    ["LC01-EN005", "Dark Magician", "Ultra Rare"], ["LC01-EN005", "Dark Magician", "Quarter Century Secret Rare"],
+    ["LC01-EN006", "Red-Eyes Black Dragon", "Ultra Rare"], ["LC01-EN006", "Red-Eyes Black Dragon", "Quarter Century Secret Rare"]
+  ]
+}
